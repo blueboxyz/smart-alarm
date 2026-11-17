@@ -2,7 +2,11 @@ name: Build APK
 
 on:
   push:
+    branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -17,8 +21,25 @@ jobs:
         with:
           gradle-version: "8.7"
       - name: Build debug APK
-        run: gradle assembleDebug --no-daemon
+        run: |
+          set -o pipefail
+          gradle assembleDebug --no-daemon 2>&1 | tee build.log
+      - name: Report build errors
+        if: failure()
+        run: |
+          grep -E "^e: " build.log | head -10 | while IFS= read -r line; do echo "::error::${line}"; done
+          awk '/What went wrong/{f=1} f{print} /Try:/{exit}' build.log | head -25 | sed ':a;N;$!ba;s/\n/%0A/g' | while IFS= read -r block; do echo "::error::${block}"; done
+      - name: Rename APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk SmartAlarm.apk
       - uses: actions/upload-artifact@v4
         with:
           name: SmartAlarm-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: SmartAlarm.apk
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v1.${{ github.run_number }}" SmartAlarm.apk \
+            --title "Smart Alarm 1.${{ github.run_number }}" \
+            --notes "Tap SmartAlarm.apk below to download and install." \
+            --latest

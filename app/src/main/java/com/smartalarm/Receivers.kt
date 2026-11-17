@@ -5,18 +5,37 @@ import android.content.Context
 import android.content.Intent
 
 class AlarmReceiver : BroadcastReceiver() {
-    override fun onReceive(ctx: Context, intent: Intent) {
+    override fun onReceive(c: Context, intent: Intent) {
         val id = intent.getIntExtra(Scheduler.EXTRA_ID, -1)
         val kind = intent.getIntExtra(Scheduler.EXTRA_KIND, Scheduler.KIND_MAIN)
+        val alarm = AlarmStore.find(c, id)
 
-        // The daily alarm repeats: queue tomorrow's before ringing today's.
-        if (kind == Scheduler.KIND_MAIN) {
-            AlarmStore.find(ctx, id)?.let { Scheduler.scheduleMain(ctx, it) }
+        when (kind) {
+            Scheduler.KIND_MAIN -> {
+                Session.start(c, id, test = false)
+                if (alarm != null) {
+                    if (alarm.days.isEmpty()) AlarmStore.upsert(c, alarm.copy(enabled = false))
+                    else Scheduler.scheduleMain(c, alarm)
+                }
+                ring(c, id, Scheduler.MODE_RING)
+            }
+            Scheduler.KIND_TEST -> {
+                Session.start(c, id, test = true)
+                ring(c, id, Scheduler.MODE_RING)
+            }
+            Scheduler.KIND_CHECK -> ring(c, id, Scheduler.MODE_CHECK)
+            Scheduler.KIND_ESCALATE -> {
+                // Backup in case the ringing service was killed during a check.
+                Session.markMissed(c)
+                ring(c, id, Scheduler.MODE_RING)
+            }
+            else -> ring(c, id, Scheduler.MODE_RING)
         }
+    }
 
-        val mode = if (kind == Scheduler.KIND_CHECK) Scheduler.MODE_CHECK else Scheduler.MODE_RING
-        ctx.startForegroundService(
-            Intent(ctx, AlarmService::class.java)
+    private fun ring(c: Context, id: Int, mode: Int) {
+        c.startForegroundService(
+            Intent(c, AlarmService::class.java)
                 .putExtra(Scheduler.EXTRA_ID, id)
                 .putExtra(Scheduler.EXTRA_MODE, mode)
         )
@@ -24,7 +43,7 @@ class AlarmReceiver : BroadcastReceiver() {
 }
 
 class BootReceiver : BroadcastReceiver() {
-    override fun onReceive(ctx: Context, intent: Intent) {
-        Scheduler.rescheduleAll(ctx)
+    override fun onReceive(c: Context, intent: Intent) {
+        Scheduler.rescheduleAll(c)
     }
 }

@@ -1,267 +1,336 @@
 package com.smartalarm
 
-import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
-import android.graphics.Typeface
-import android.hardware.Sensor
-import android.hardware.SensorEvent
-import android.hardware.SensorEventListener
-import android.hardware.SensorManager
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
-import android.text.InputType
-import android.view.Gravity
+import android.text.format.DateFormat
+import android.view.KeyEvent
 import android.view.WindowManager
-import android.widget.Button
-import android.widget.EditText
-import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toast
-import kotlin.math.sqrt
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import java.util.Date
 
-class RingActivity : Activity(), SensorEventListener {
-
-    private lateinit var root: LinearLayout
-    private var alarm: Alarm? = null
-    private var alarmId = -1
-    private var mode = Scheduler.MODE_RING
-    private var total = 1
-    private var done = 0
-
-    private var taskType = Alarm.TASK_MATH
-    private var answer = 0
-    private var phrase = ""
-    private var shakes = 0
-    private var lastShake = 0L
-    private var shakeLabel: TextView? = null
-
-    private val handler = Handler(Looper.getMainLooper())
-    private val tick = object : Runnable {
-        override fun run() {
-            // The service switched modes (a wake-up check went unanswered): restart with the full task.
-            val m = RingState.mode
-            if (m != -1 && m != mode) {
-                mode = m
-                startTasks()
-            }
-            handler.postDelayed(this, 1000)
-        }
-    }
-
+class RingActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.addFlags(
-            WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
-                WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD
-        )
-        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
-        root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(32), dp(32), dp(32), dp(32))
-            setBackgroundColor(Color.rgb(16, 18, 28))
+        setShowWhenLocked(true)
+        setTurnScreenOn(true)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        setContent { SmartTheme { RingScreen { finishAndRemoveTask() } } }
+    }
+
+    // Volume buttons do nothing while the alarm is up.
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean = when (keyCode) {
+        KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE -> true
+        else -> super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean = when (keyCode) {
+        KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE -> true
+        else -> super.onKeyUp(keyCode, event)
+    }
+}
+
+private fun makePlan(ctx: Context, a: Alarm, mode: Int): List<Int> {
+    val check = mode == Scheduler.MODE_CHECK
+    val n = if (check) 1 else a.taskCount + Session.extra(ctx)
+    val base = if (check) a.checkTask else a.task
+    return List(n.coerceAtLeast(1)) { if (base == Task.MIX) Task.mixPool.random() else base }
+}
+
+@Composable
+fun RingScreen(onFinish: () -> Unit) {
+    val ctx = LocalContext.current
+    val alarm = remember { AlarmStore.find(ctx, RingState.alarmId) ?: Alarm(id = RingState.alarmId) }
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var mode by remember { mutableIntStateOf(RingState.mode) }
+    var inTask by remember { mutableStateOf(false) }
+    var done by remember { mutableIntStateOf(0) }
+    var plan by remember { mutableStateOf(makePlan(ctx, alarm, RingState.mode)) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var finished by remember { mutableStateOf(false) }
+    val check = mode == Scheduler.MODE_CHECK
+    val canSnooze = remember(mode) {
+        !check && alarm.snooze && alarm.id >= 0 && !Session.snoozed(ctx) && Session.checkIndex(ctx) < 0
+    }
+
+    fun leaveTask() {
+        inTask = false
+        RingState.inTask = false
+    }
+
+    fun stopService() {
+        ctx.startService(Intent(ctx, AlarmService::class.java).setAction(AlarmService.ACTION_STOP))
+    }
+
+    fun advance() {
+        if (finished) return
+        if (done + 1 < plan.size) {
+            done++
+            RingState.touch()
+            return
         }
-        setContentView(root)
-        readIntent(intent)
+        finished = true
+        leaveTask()
+        val msg = if (check) Flow.finishCheck(ctx, alarm) else Flow.finishRing(ctx, alarm)
+        stopService()
+        Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
+        onFinish()
     }
 
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        readIntent(intent)
+    BackHandler { }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = System.currentTimeMillis()
+            val m = RingState.mode
+            if (m == -1) {
+                if (!finished) {
+                    finished = true
+                    onFinish()
+                }
+                break
+            }
+            if (m != mode) {
+                if (mode == Scheduler.MODE_CHECK) message = "You missed the wake-up check, so you have 1 extra task."
+                mode = m
+                plan = makePlan(ctx, alarm, m)
+                done = 0
+                leaveTask()
+            }
+            delay(250)
+        }
     }
 
-    private fun readIntent(i: Intent) {
-        alarmId = i.getIntExtra(Scheduler.EXTRA_ID, -1)
-        mode = i.getIntExtra(Scheduler.EXTRA_MODE, Scheduler.MODE_RING)
-        alarm = AlarmStore.find(this, alarmId)
-        startTasks()
+    val idle = inTask && now - RingState.lastInteraction > RingState.INACTIVE_MS
+    val p = if (inTask) 0.1f else ((now - RingState.ringStart) / 90_000f).coerceIn(0f, 1f)
+    val background = Brush.verticalGradient(
+        listOf(
+            lerp(Color(0xFF0B0D1C), Color(0xFF2B1F4E), p),
+            lerp(Color(0xFF14172E), Color(0xFFB4506A), p),
+            lerp(Color(0xFF1B1E3A), Color(0xFFFFB05C), p),
+        )
+    )
+
+    CompositionLocalProvider(LocalContentColor provides Color.White) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(background)
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent(PointerEventPass.Initial)
+                            RingState.touch()
+                        }
+                    }
+                }
+        ) {
+            if (!inTask) {
+                ClockFace(
+                    now = now, alarm = alarm, check = check, remaining = plan.size - done,
+                    message = message, canSnooze = canSnooze,
+                    onStart = {
+                        message = null
+                        inTask = true
+                        RingState.inTask = true
+                        RingState.touch()
+                    },
+                    onSnooze = {
+                        finished = true
+                        leaveTask()
+                        Flow.snooze(ctx, alarm)
+                        stopService()
+                        Toast.makeText(ctx, "Snoozed for 9 minutes. 1 extra task added.", Toast.LENGTH_LONG).show()
+                        onFinish()
+                    },
+                )
+            } else {
+                TaskPane(now, alarm, check, plan[done], done, plan.size, idle) { advance() }
+            }
+        }
     }
+}
 
-    private fun startTasks() {
-        total = if (mode == Scheduler.MODE_CHECK) 1 else (alarm?.taskCount ?: 3)
-        done = 0
-        render()
-    }
-
-    override fun onResume() {
-        super.onResume()
-        handler.post(tick)
-        registerShake()
-    }
-
-    override fun onPause() {
-        super.onPause()
-        handler.removeCallbacks(tick)
-        (getSystemService(Context.SENSOR_SERVICE) as SensorManager).unregisterListener(this)
-    }
-
-    @Deprecated("The alarm can only be stopped by finishing the task.")
-    override fun onBackPressed() {
-        // Intentionally blocked.
-    }
-
-    // ---- UI ----
-
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-
-    private fun label(s: String, size: Float, bold: Boolean = false) = TextView(this).apply {
-        text = s
-        textSize = size
-        setTextColor(Color.WHITE)
-        gravity = Gravity.CENTER
-        if (bold) setTypeface(typeface, Typeface.BOLD)
-        setPadding(0, dp(8), 0, dp(8))
-    }
-
-    private fun render() {
-        root.removeAllViews()
-        shakeLabel = null
-        val check = mode == Scheduler.MODE_CHECK
-        taskType = if (check) Alarm.TASK_MATH else (alarm?.task ?: Alarm.TASK_MATH)
-
-        root.addView(label(if (check) "Wake-up check" else "Wake up", 34f, true))
-        root.addView(
-            label(
-                if (check) "Prove you're still awake to stop the alarm."
-                else "Finish the task to stop the alarm.",
-                16f
+@Composable
+private fun ClockFace(
+    now: Long, alarm: Alarm, check: Boolean, remaining: Int, message: String?,
+    canSnooze: Boolean, onStart: () -> Unit, onSnooze: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    val is24 = DateFormat.is24HourFormat(ctx)
+    Column(
+        Modifier.fillMaxSize().systemBarsPadding().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Spacer(Modifier.height(40.dp))
+        Text(
+            if (check) "WAKE-UP CHECK" else alarm.label.ifBlank { "ALARM" }.uppercase(),
+            color = Color.White.copy(alpha = 0.7f), letterSpacing = 4.sp,
+            style = MaterialTheme.typography.labelLarge,
+        )
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                DateFormat.format(if (is24) "HH:mm" else "h:mm", now).toString(),
+                fontSize = 96.sp, fontWeight = FontWeight.Light,
             )
-        )
-        root.addView(label("Task ${done + 1} of $total", 14f))
-
-        when (taskType) {
-            Alarm.TASK_SHAKE -> renderShake()
-            Alarm.TASK_TYPING -> renderTyping()
-            else -> renderMath(check)
+            if (!is24) {
+                Text(
+                    DateFormat.format(" a", now).toString(), fontSize = 22.sp,
+                    color = Color.White.copy(alpha = 0.8f), modifier = Modifier.padding(bottom = 22.dp),
+                )
+            }
         }
-    }
+        Text(
+            DateFormat.format("EEEE, MMMM d", now).toString(),
+            color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.titleMedium,
+        )
 
-    private fun input(numeric: Boolean): EditText = EditText(this).apply {
-        setTextColor(Color.WHITE)
-        setHintTextColor(Color.GRAY)
-        textSize = 26f
-        gravity = Gravity.CENTER
-        inputType = if (numeric) InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED
-        else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-        isSingleLine = true
-        requestFocus()
-    }
-
-    private fun renderMath(easy: Boolean) {
-        val a: Int
-        val b: Int
-        val c: Int
-        val question: String
-        if (easy) {
-            a = (10..40).random()
-            b = (10..40).random()
-            answer = a + b
-            question = "$a + $b = ?"
+        Spacer(Modifier.weight(1f))
+        if (check) {
+            val left = RingState.countdown.coerceAtLeast(0)
+            Box(Modifier.size(210.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(
+                    progress = { left / RingState.CHECK_SECONDS.toFloat() },
+                    modifier = Modifier.fillMaxSize(),
+                    color = Color.White,
+                    strokeWidth = 10.dp,
+                    trackColor = Color.White.copy(alpha = 0.2f),
+                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("%d:%02d".format(left / 60, left % 60), fontSize = 48.sp, fontWeight = FontWeight.Light)
+                    Text(
+                        "until the alarm\ncomes back", textAlign = TextAlign.Center,
+                        color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
         } else {
-            a = (12..49).random()
-            b = (3..9).random()
-            c = (10..99).random()
-            answer = a * b + c
-            question = "$a × $b + $c = ?"
+            Text(
+                if (remaining == 1) "1 task to turn this off" else "$remaining tasks to turn this off",
+                style = MaterialTheme.typography.titleLarge,
+            )
         }
-        root.addView(label(question, 36f, true))
-        val et = input(true).apply { hint = "Answer" }
-        root.addView(et)
-        root.addView(Button(this).apply {
-            text = "Submit"
-            setOnClickListener {
-                if (et.text.toString().trim().toIntOrNull() == answer) {
-                    next()
-                } else {
-                    et.setText("")
-                    Toast.makeText(this@RingActivity, "Wrong answer. Try again.", Toast.LENGTH_SHORT).show()
-                }
+        message?.let {
+            Surface(
+                shape = RoundedCornerShape(16.dp), color = Color.Black.copy(alpha = 0.35f),
+                contentColor = Color.White, modifier = Modifier.padding(top = 20.dp),
+            ) { Text(it, modifier = Modifier.padding(16.dp), textAlign = TextAlign.Center) }
+        }
+        Spacer(Modifier.weight(1f))
+
+        Button(
+            onClick = onStart,
+            modifier = Modifier.fillMaxWidth().height(64.dp),
+            shape = RoundedCornerShape(20.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF1B1E3A)),
+        ) { Text(if (check) "I'm awake" else "Start task", fontSize = 20.sp, fontWeight = FontWeight.SemiBold) }
+        if (canSnooze) {
+            TextButton(onClick = onSnooze, modifier = Modifier.padding(top = 4.dp)) {
+                Text("Snooze 9 min (+1 task)", color = Color.White.copy(alpha = 0.85f))
             }
-        })
-    }
-
-    private fun renderTyping() {
-        phrase = PHRASES.random()
-        root.addView(label("Type this exactly:", 16f))
-        root.addView(label(phrase, 22f, true))
-        val et = input(false).apply { hint = "Type here"; textSize = 20f }
-        root.addView(et)
-        root.addView(Button(this).apply {
-            text = "Submit"
-            setOnClickListener {
-                if (normalize(et.text.toString()) == normalize(phrase)) {
-                    next()
-                } else {
-                    Toast.makeText(this@RingActivity, "Doesn't match. Check it and try again.", Toast.LENGTH_SHORT).show()
-                }
-            }
-        })
-    }
-
-    private fun normalize(s: String) = s.trim().replace(Regex("\\s+"), " ").lowercase()
-
-    private fun renderShake() {
-        shakes = 0
-        root.addView(label("Shake your phone", 28f, true))
-        shakeLabel = label("0 / $SHAKE_TARGET", 40f, true)
-        root.addView(shakeLabel)
-        registerShake()
-    }
-
-    private fun registerShake() {
-        if (taskType != Alarm.TASK_SHAKE || mode == Scheduler.MODE_CHECK) return
-        val sm = getSystemService(Context.SENSOR_SERVICE) as SensorManager
-        sm.unregisterListener(this)
-        sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let {
-            sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME)
         }
+        Spacer(Modifier.height(12.dp))
     }
+}
 
-    override fun onSensorChanged(e: SensorEvent) {
-        if (taskType != Alarm.TASK_SHAKE) return
-        val g = sqrt(e.values[0] * e.values[0] + e.values[1] * e.values[1] + e.values[2] * e.values[2])
-        val now = System.currentTimeMillis()
-        if (g > SHAKE_THRESHOLD && now - lastShake > 300) {
-            lastShake = now
-            shakes++
-            shakeLabel?.text = "$shakes / $SHAKE_TARGET"
-            if (shakes >= SHAKE_TARGET) next()
+@Composable
+private fun TaskPane(
+    now: Long, alarm: Alarm, check: Boolean, type: Int, index: Int, total: Int, idle: Boolean,
+    onDone: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    Column(
+        Modifier
+            .fillMaxSize()
+            .systemBarsPadding()
+            .imePadding()
+            .verticalScroll(rememberScrollState())
+            .padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(DateFormat.getTimeFormat(ctx).format(Date(now)), style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.weight(1f))
+            Text(
+                if (check) "Wake-up check" else "Task ${index + 1} of $total",
+                color = Color.White.copy(alpha = 0.8f),
+            )
         }
-    }
-
-    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
-
-    // ---- Flow ----
-
-    private fun next() {
-        done++
-        if (done >= total) complete() else render()
-    }
-
-    private fun complete() {
-        Scheduler.cancel(this, alarmId, Scheduler.KIND_ONCE)
-        startService(Intent(this, AlarmService::class.java).setAction(AlarmService.ACTION_STOP))
-
-        val minutes = alarm?.checkMinutes ?: 0
-        if (mode == Scheduler.MODE_RING && minutes > 0 && alarmId >= 0) {
-            Scheduler.set(this, alarmId, Scheduler.KIND_CHECK, System.currentTimeMillis() + minutes * 60_000L)
-            Toast.makeText(this, "Wake-up check in $minutes min", Toast.LENGTH_LONG).show()
-        }
-        finish()
-    }
-
-    companion object {
-        private const val SHAKE_TARGET = 20
-        private const val SHAKE_THRESHOLD = 22f
-        private val PHRASES = listOf(
-            "I am awake and ready to start my day",
-            "The early bird gets the worm",
-            "Rise and shine today is going to be great",
-            "Cold water and sunlight will wake me up",
+        LinearProgressIndicator(
+            progress = { index.toFloat() / total },
+            modifier = Modifier.fillMaxWidth(),
+            trackColor = Color.White.copy(alpha = 0.15f),
         )
+        if (idle) {
+            Surface(
+                color = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError,
+                shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    "Still there? The alarm is loud again. Keep going to quiet it.",
+                    modifier = Modifier.padding(16.dp), fontWeight = FontWeight.SemiBold,
+                )
+            }
+        } else if (check) {
+            val left = RingState.countdown.coerceAtLeast(0)
+            Text(
+                "Countdown paused at %d:%02d while you work".format(left / 60, left % 60),
+                color = Color.White.copy(alpha = 0.7f),
+            )
+        }
+        Text(Task.name(type), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+        key(index, type) { TaskHost(type, alarm, check, onDone) }
     }
 }
