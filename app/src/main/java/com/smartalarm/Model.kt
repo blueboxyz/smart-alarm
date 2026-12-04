@@ -50,7 +50,8 @@ object Task {
 }
 
 object Sounds {
-    val builtins = listOf("Beacon", "Rising", "Pulse", "Chime")
+    val builtins = listOf("Beacon", "Rising", "Pulse", "Chime", "Melody (science pick)")
+    const val DEFAULT = "builtin:4"
     fun isBuiltin(spec: String) = spec.startsWith("builtin:")
     fun label(a: Alarm): String =
         if (isBuiltin(a.sound)) builtins.getOrElse(a.sound.removePrefix("builtin:").toIntOrNull() ?: 0) { "Beacon" }
@@ -92,13 +93,20 @@ data class Alarm(
     val qrCode: String = "",
     val checks: List<Int> = listOf(5),
     val checkTask: Int = Task.MATH,
-    val sound: String = "builtin:0",
+    val sound: String = Sounds.DEFAULT,
     val soundName: String = "",
     val ramp: Boolean = true,
     val vibration: Int = 1,
     val volume: Int = 100,
     val snooze: Boolean = true,
+    /** Minutes of simulated sunrise on the screen before the alarm (0 = off). */
+    val sunrise: Int = 15,
+    /** Minutes before the alarm in which movement (lighter sleep) triggers it early (0 = off). */
+    val smartWindow: Int = 0,
 ) {
+    /** How long before the set time the gentle pre-wake phase starts. */
+    fun lead(): Int = maxOf(sunrise, smartWindow)
+
     fun daysLabel(): String = when {
         days.isEmpty() -> "Once"
         days.size == 7 -> "Every day"
@@ -123,6 +131,7 @@ data class Alarm(
         put("qrCode", qrCode); put("checks", JSONArray(checks)); put("checkTask", checkTask)
         put("sound", sound); put("soundName", soundName); put("ramp", ramp)
         put("vibration", vibration); put("volume", volume); put("snooze", snooze)
+        put("sunrise", sunrise); put("smartWindow", smartWindow)
     }
 
     companion object {
@@ -155,6 +164,8 @@ data class Alarm(
                 vibration = o.optInt("vibration", 1),
                 volume = o.optInt("volume", 100),
                 snooze = o.optBoolean("snooze", true),
+                sunrise = o.optInt("sunrise", 0),
+                smartWindow = o.optInt("smartWindow", 0),
             )
         }
     }
@@ -233,6 +244,10 @@ object Session {
         p(c).edit().putBoolean("snoozed", true).putInt("extra", extra(c) + 1).commit()
     }
 
+    fun markSmart(c: Context, minutesEarly: Int) = p(c).edit().putInt("smart", minutesEarly).commit()
+    /** Minutes the smart window rang before the set time, or -1. */
+    fun smartEarly(c: Context) = p(c).getInt("smart", -1)
+
     fun clear(c: Context) = p(c).edit().clear().commit()
 }
 
@@ -253,6 +268,37 @@ object Stats {
     }
 
     fun reset(c: Context) = p(c).edit().putInt("streak", 0).commit()
+
+    /** Logs the minute of day you got up (one per day) to measure how regular your wake time is. */
+    fun logWake(c: Context) {
+        val cal = Calendar.getInstance()
+        val day = today()
+        val arr = JSONArray(p(c).getString("wakes", "[]") ?: "[]")
+        val keep = JSONArray()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            if (o.getInt("d") != day) keep.put(o)
+        }
+        keep.put(JSONObject().put("d", day).put("m", cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)))
+        val trimmed = JSONArray()
+        for (i in maxOf(0, keep.length() - 14) until keep.length()) trimmed.put(keep.get(i))
+        p(c).edit().putString("wakes", trimmed.toString()).commit()
+    }
+
+    /** Wake minutes of day for the last [n] logged mornings. */
+    fun wakes(c: Context, n: Int = 7): List<Int> {
+        val arr = JSONArray(p(c).getString("wakes", "[]") ?: "[]")
+        val all = (0 until arr.length()).map { arr.getJSONObject(it).getInt("m") }
+        return all.takeLast(n)
+    }
+
+    /** Average distance (minutes) of each wake time from the mean, or null with fewer than 3 mornings. */
+    fun wakeSpread(c: Context): Int? {
+        val w = wakes(c)
+        if (w.size < 3) return null
+        val mean = w.average()
+        return w.map { kotlin.math.abs(it - mean) }.average().toInt()
+    }
 }
 
 data class JournalEntry(val time: Long, val label: String, val text: String)
@@ -285,6 +331,8 @@ object Scheduler {
     const val KIND_ESCALATE = 2
     const val KIND_SNOOZE = 3
     const val KIND_TEST = 4
+    const val KIND_PREWAKE = 5
+    const val KIND_BEDTIME = 6
 
     const val MODE_RING = 0
     const val MODE_CHECK = 1
@@ -318,17 +366,38 @@ object Scheduler {
     }
 
     fun cancelAll(ctx: Context, id: Int) {
-        for (k in KIND_MAIN..KIND_TEST) cancel(ctx, id, k)
+        for (k in KIND_MAIN..KIND_PREWAKE) cancel(ctx, id, k)
     }
 
-    fun scheduleMain(ctx: Context, a: Alarm) {
-        if (a.enabled) set(ctx, a.id, KIND_MAIN, nextTrigger(a)) else cancel(ctx, a.id, KIND_MAIN)
+    /** Quiet exact alarm that does not show in the status bar (used for pre-wake and reminders). */
+    fun setQuiet(ctx: Context, id: Int, kind: Int, whenMs: Long) {
+        val am = ctx.getSystemService(AlarmManager::class.java)
+        val p = pi(ctx, id, kind, PendingIntent.FLAG_UPDATE_CURRENT)!!
+        try {
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, whenMs, p)
+        } catch (e: SecurityException) {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, whenMs, p)
+        }
+    }
+
+    fun scheduleMain(ctx: Context, a: Alarm, from: Long = System.currentTimeMillis()) {
+        if (a.enabled) {
+            val t = nextTrigger(a, from)
+            set(ctx, a.id, KIND_MAIN, t)
+            val pre = t - a.lead() * 60_000L
+            if (a.lead() > 0 && pre > System.currentTimeMillis()) setQuiet(ctx, a.id, KIND_PREWAKE, pre)
+            else cancel(ctx, a.id, KIND_PREWAKE)
+        } else {
+            cancel(ctx, a.id, KIND_MAIN)
+            cancel(ctx, a.id, KIND_PREWAKE)
+        }
+        Bedtime.schedule(ctx)
     }
 
     fun rescheduleAll(ctx: Context) = AlarmStore.load(ctx).forEach { scheduleMain(ctx, it) }
 
-    fun nextTrigger(a: Alarm): Long {
-        val now = System.currentTimeMillis()
+    fun nextTrigger(a: Alarm, from: Long = System.currentTimeMillis()): Long {
+        val now = from
         for (d in 0..7) {
             val c = Calendar.getInstance().apply {
                 add(Calendar.DAY_OF_YEAR, d)
@@ -342,6 +411,62 @@ object Scheduler {
             }
         }
         return now + 86_400_000L
+    }
+}
+
+/** Sleep-cycle maths and the wind-down reminder. */
+object Bedtime {
+    const val CYCLE_MIN = 90
+    const val FALL_ASLEEP_MIN = 15
+
+    private fun p(c: Context) = c.getSharedPreferences("bedtime", Context.MODE_PRIVATE)
+    fun reminderOn(c: Context) = p(c).getBoolean("on", false)
+    fun cycles(c: Context) = p(c).getInt("cycles", 5)
+    fun setReminder(c: Context, on: Boolean) { p(c).edit().putBoolean("on", on).commit(); schedule(c) }
+    fun setCycles(c: Context, n: Int) { p(c).edit().putInt("cycles", n).commit(); schedule(c) }
+
+    /** When to be in bed to get [cycles] full cycles before [wakeMs]. */
+    fun bedFor(wakeMs: Long, cycles: Int) = wakeMs - (cycles * CYCLE_MIN + FALL_ASLEEP_MIN) * 60_000L
+
+    /** Wake times that land at the end of a cycle if you go to bed at [bedMs]. */
+    fun wakeFor(bedMs: Long, cycles: Int) = bedMs + (cycles * CYCLE_MIN + FALL_ASLEEP_MIN) * 60_000L
+
+    fun nextAlarm(c: Context): Long? = AlarmStore.load(c).filter { it.enabled }.minOfOrNull { Scheduler.nextTrigger(it) }
+
+    /** Reminder 30 minutes before the bedtime that fits the chosen cycles before the next alarm. */
+    fun schedule(c: Context) {
+        val next = nextAlarm(c)
+        if (!reminderOn(c) || next == null) {
+            Scheduler.cancel(c, 0, Scheduler.KIND_BEDTIME)
+            return
+        }
+        val at = bedFor(next, cycles(c)) - 30 * 60_000L
+        if (at > System.currentTimeMillis()) Scheduler.setQuiet(c, 0, Scheduler.KIND_BEDTIME, at)
+        else Scheduler.cancel(c, 0, Scheduler.KIND_BEDTIME)
+    }
+
+    fun notify(c: Context) {
+        val next = nextAlarm(c) ?: return
+        val nm = c.getSystemService(android.app.NotificationManager::class.java)
+        nm.createNotificationChannel(
+            android.app.NotificationChannel("bedtime", "Bedtime reminders", android.app.NotificationManager.IMPORTANCE_DEFAULT)
+        )
+        val fmt = android.text.format.DateFormat.getTimeFormat(c)
+        val n = cycles(c)
+        val text = "Dim the lights and put screens away. In bed by ${fmt.format(java.util.Date(bedFor(next, n)))} " +
+            "for $n full sleep cycles before your ${fmt.format(java.util.Date(next))} alarm."
+        val open = PendingIntent.getActivity(c, 2, Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        nm.notify(
+            46,
+            android.app.Notification.Builder(c, "bedtime")
+                .setSmallIcon(R.drawable.ic_stat_alarm)
+                .setContentTitle("Time to wind down")
+                .setContentText(text)
+                .setStyle(android.app.Notification.BigTextStyle().bigText(text))
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .build()
+        )
     }
 }
 
@@ -380,6 +505,7 @@ object Flow {
     private fun endSession(c: Context): String {
         val clean = !Session.missed(c) && !Session.isTest(c)
         if (clean) Stats.bump(c)
+        if (!Session.isTest(c)) Stats.logWake(c)
         val streak = Stats.streak(c)
         Session.clear(c)
         return if (clean) "You're up. Streak: $streak ${if (streak == 1) "day" else "days"}." else "You're up. Have a good day."

@@ -136,6 +136,13 @@ fun EditorScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TimePicker(state = time) }
+            run {
+                val wake = Scheduler.nextTrigger(a.copy(hour = time.hour, minute = time.minute, enabled = true))
+                val fmt = DateFormat.getTimeFormat(ctx)
+                val five = fmt.format(java.util.Date(Bedtime.bedFor(wake, 5)))
+                val six = fmt.format(java.util.Date(Bedtime.bedFor(wake, 6)))
+                Note("Sleep-cycle bedtimes: $five (5 cycles, 7.5 h) or $six (6 cycles, 9 h). Allows about 15 min to fall asleep.")
+            }
 
             OutlinedTextField(
                 value = a.label,
@@ -223,6 +230,38 @@ fun EditorScreen(
                         }
                     }
                 }
+            }
+
+            Section("Gentle wake") {
+                Text("Sunrise light", style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(0, 5, 10, 15, 20, 30).forEach { m ->
+                        FilterChip(
+                            selected = a.sunrise == m, onClick = { a = a.copy(sunrise = m) },
+                            label = { Text(if (m == 0) "Off" else "$m min") },
+                        )
+                    }
+                }
+                Note(
+                    if (a.sunrise == 0) "No light before the alarm."
+                    else "The screen glows from deep red to warm white over ${a.sunrise} min before the alarm. " +
+                        "Dawn light before waking reduces grogginess. Lean the phone so it faces you."
+                )
+                Text("Smart wake window", style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(0, 10, 20, 30).forEach { m ->
+                        FilterChip(
+                            selected = a.smartWindow == m, onClick = { a = a.copy(smartWindow = m) },
+                            label = { Text(if (m == 0) "Off" else "$m min") },
+                        )
+                    }
+                }
+                Note(
+                    if (a.smartWindow == 0) "Rings exactly at the set time."
+                    else "Up to ${a.smartWindow} min early, the alarm rings as soon as you move in your sleep, a sign of " +
+                        "lighter sleep. Waking from light sleep causes less grogginess than from deep sleep. Put the phone on " +
+                        "the mattress near your pillow. If you lie still, it rings at the set time."
+                )
             }
 
             Section("How many tasks") {

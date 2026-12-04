@@ -86,6 +86,7 @@ class AlarmService : Service() {
 
     private fun begin(id: Int, mode: Int) {
         val now = System.currentTimeMillis()
+        if (mode == Scheduler.MODE_RING) DawnService.stop(this)
         alarm = AlarmStore.find(this, id) ?: Alarm(id = id)
         RingState.alarmId = id
         RingState.mode = mode

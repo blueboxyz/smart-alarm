@@ -11,6 +11,16 @@ class AlarmReceiver : BroadcastReceiver() {
         val alarm = AlarmStore.find(c, id)
 
         when (kind) {
+            Scheduler.KIND_PREWAKE -> {
+                if (alarm != null && alarm.enabled) {
+                    c.startForegroundService(Intent(c, DawnService::class.java).putExtra(Scheduler.EXTRA_ID, id))
+                }
+                return
+            }
+            Scheduler.KIND_BEDTIME -> {
+                Bedtime.notify(c)
+                return
+            }
             Scheduler.KIND_MAIN -> {
                 Session.start(c, id, test = false)
                 if (alarm != null) {

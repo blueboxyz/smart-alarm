@@ -83,6 +83,7 @@ object Synth {
         1 -> rising()
         2 -> pulse()
         3 -> chime()
+        4 -> melody()
         else -> beacon()
     }
 
@@ -124,6 +125,30 @@ object Synth {
     private fun pulse(): ShortArray {
         val b = buf(1.0f)
         for (j in 0 until 4) tone(b, j * 0.25f, 0.22f, if (j % 2 == 0) 660f else 990f, amp = 0.7f)
+        return pcm(b)
+    }
+
+    /**
+     * Melodic, rhythmic phrase in a major key at about 120 bpm. Melodic alarm sounds were linked with less
+     * reported grogginess than harsh beeps (McFarlane et al., PLOS ONE 2020).
+     */
+    private fun melody(): ShortArray {
+        val step = 0.25f
+        // C5 E5 G5 C6 | B5 G5 E5 G5 | A5 F5 D5 F5 | G5 E5 D5 C5
+        val notes = listOf(
+            523.25f, 659.25f, 783.99f, 1046.5f, 987.77f, 783.99f, 659.25f, 783.99f,
+            880.0f, 698.46f, 587.33f, 698.46f, 783.99f, 659.25f, 587.33f, 523.25f,
+        )
+        val bass = listOf(130.81f, 196.0f, 174.61f, 196.0f) // C G F G
+        val b = buf(notes.size * step + 0.75f)
+        notes.forEachIndexed { j, f ->
+            val t = j * step
+            val dur = if (j == notes.lastIndex) 1.0f else step * 1.6f
+            tone(b, t, dur, f, amp = 0.32f, decay = 5f)
+            tone(b, t, dur, f * 2, amp = 0.08f, decay = 8f)
+            tone(b, t, dur, f * 3, amp = 0.03f, decay = 10f)
+        }
+        bass.forEachIndexed { j, f -> tone(b, j * step * 4, step * 3.8f, f, amp = 0.22f, decay = 1.5f) }
         return pcm(b)
     }
 

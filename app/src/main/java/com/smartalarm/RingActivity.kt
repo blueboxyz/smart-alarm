@@ -11,6 +11,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -99,6 +101,8 @@ fun RingScreen(onFinish: () -> Unit) {
     var plan by remember { mutableStateOf(makePlan(ctx, alarm, RingState.mode)) }
     var message by remember { mutableStateOf<String?>(null) }
     var finished by remember { mutableStateOf(false) }
+    var afterWake by remember { mutableStateOf<String?>(null) }
+    val smartEarly = remember { Session.smartEarly(ctx) }
     val check = mode == Scheduler.MODE_CHECK
     val canSnooze = remember(mode) {
         !check && alarm.snooze && alarm.id >= 0 && !Session.snoozed(ctx) && Session.checkIndex(ctx) < 0
@@ -124,8 +128,12 @@ fun RingScreen(onFinish: () -> Unit) {
         leaveTask()
         val msg = if (check) Flow.finishCheck(ctx, alarm) else Flow.finishRing(ctx, alarm)
         stopService()
-        Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
-        onFinish()
+        if (check) {
+            Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
+            onFinish()
+        } else {
+            afterWake = msg
+        }
     }
 
     BackHandler { }
@@ -162,6 +170,11 @@ fun RingScreen(onFinish: () -> Unit) {
         )
     )
 
+    afterWake?.let {
+        CompositionLocalProvider(LocalContentColor provides Color.White) { MorningScreen(it, onFinish) }
+        return
+    }
+
     CompositionLocalProvider(LocalContentColor provides Color.White) {
         Box(
             Modifier
@@ -179,7 +192,9 @@ fun RingScreen(onFinish: () -> Unit) {
             if (!inTask) {
                 ClockFace(
                     now = now, alarm = alarm, check = check, remaining = plan.size - done,
-                    message = message, canSnooze = canSnooze,
+                    message = message ?: if (smartEarly > 0 && !check)
+                        "Smart wake: you stirred in lighter sleep, so this rang $smartEarly min early." else null,
+                    canSnooze = canSnooze,
                     onStart = {
                         message = null
                         inTask = true
@@ -199,6 +214,59 @@ fun RingScreen(onFinish: () -> Unit) {
                 TaskPane(now, alarm, check, plan[done], done, plan.size, idle) { advance() }
             }
         }
+    }
+}
+
+/** After the alarm: the steps that shake off sleep inertia fastest. */
+@Composable
+private fun MorningScreen(message: String, onClose: () -> Unit) {
+    val steps = listOf(
+        "Get bright light" to "Open the curtains or step outside for 10 min. Morning light clears grogginess and sets your body clock.",
+        "Drink a glass of water" to "You lose water overnight. It's an easy first step out of bed.",
+        "Move for 2 minutes" to "Stretch, walk or do a few squats. Activity raises your heart rate and alertness.",
+        "Go easy for 20 minutes" to "Sleep inertia can last 15–30 min. Save big decisions and driving until it passes.",
+    )
+    var checked by remember { mutableStateOf(setOf<Int>()) }
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Color(0xFF2B1F4E), Color(0xFFB4506A), Color(0xFFFFB05C))))
+            .systemBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Spacer(Modifier.height(24.dp))
+        Text("Good morning", fontSize = 40.sp, fontWeight = FontWeight.Light)
+        Text(message, color = Color.White.copy(alpha = 0.85f))
+        Spacer(Modifier.height(8.dp))
+        steps.forEachIndexed { i, (title, body) ->
+            val on = i in checked
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = Color.Black.copy(alpha = if (on) 0.15f else 0.3f),
+                contentColor = Color.White,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .clickable { checked = if (on) checked - i else checked + i },
+            ) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (on) "✓" else "○", fontSize = 22.sp, modifier = Modifier.padding(end = 14.dp))
+                    Column {
+                        Text(title, fontWeight = FontWeight.SemiBold)
+                        Text(body, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.8f))
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Button(
+            onClick = onClose,
+            modifier = Modifier.fillMaxWidth().height(56.dp),
+            shape = RoundedCornerShape(20.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF1B1E3A)),
+        ) { Text(if (checked.size == steps.size) "All done" else "Close", fontSize = 18.sp) }
     }
 }
 

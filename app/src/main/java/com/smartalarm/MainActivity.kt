@@ -84,6 +84,8 @@ sealed interface Screen {
     object Home : Screen
     data class Edit(val alarm: Alarm, val isNew: Boolean) : Screen
     object Journal : Screen
+    object Sleep : Screen
+    object Science : Screen
 }
 
 @Composable
@@ -115,6 +117,8 @@ fun App(tick: Int) {
                     alarms = AlarmStore.load(ctx)
                 },
                 onJournal = { screen = Screen.Journal },
+                onSleep = { screen = Screen.Sleep },
+                onScience = { screen = Screen.Science },
             )
             is Screen.Edit -> {
                 BackHandler { screen = Screen.Home }
@@ -145,6 +149,19 @@ fun App(tick: Int) {
                 BackHandler { screen = Screen.Home }
                 JournalScreen(onBack = { screen = Screen.Home })
             }
+            Screen.Sleep -> {
+                BackHandler { screen = Screen.Home }
+                SleepScreen(
+                    onBack = { screen = Screen.Home },
+                    onCreateAlarm = { h, m ->
+                        screen = Screen.Edit(Alarm(id = AlarmStore.nextId(alarms), hour = h, minute = m, days = emptySet()), true)
+                    },
+                )
+            }
+            Screen.Science -> {
+                BackHandler { screen = Screen.Home }
+                ScienceScreen(onBack = { screen = Screen.Home })
+            }
         }
     }
 }
@@ -152,7 +169,7 @@ fun App(tick: Int) {
 @Composable
 fun HomeScreen(
     alarms: List<Alarm>, tick: Int, onAdd: () -> Unit, onEdit: (Alarm) -> Unit,
-    onToggle: (Alarm, Boolean) -> Unit, onJournal: () -> Unit,
+    onToggle: (Alarm, Boolean) -> Unit, onJournal: () -> Unit, onSleep: () -> Unit, onScience: () -> Unit,
 ) {
     val ctx = LocalContext.current
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -166,6 +183,7 @@ fun HomeScreen(
     val next = alarms.filter { it.enabled }.minOfOrNull { Scheduler.nextTrigger(it) }
     val streak = remember(tick) { Stats.streak(ctx) }
     val best = remember(tick) { Stats.best(ctx) }
+    val spread = remember(tick) { Stats.wakeSpread(ctx) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -186,21 +204,28 @@ fun HomeScreen(
         ) {
             item {
                 Column(Modifier.padding(bottom = 4.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "Smart Alarm", style = MaterialTheme.typography.headlineLarge,
-                            fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f),
-                        )
-                        TextButton(onClick = onJournal) { Text("Dream journal") }
-                    }
+                    Text(
+                        "Smart Alarm", style = MaterialTheme.typography.headlineLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                     Text(
                         if (next == null) "No alarms on" else "Next alarm in ${untilText(next, now)}",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.titleMedium,
                     )
-                    Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                        Modifier.padding(top = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         Pill("$streak day streak", highlight = streak > 0)
                         Pill("Best: $best")
+                        spread?.let { Pill("Wake time ±$it min") }
+                    }
+                    FlowRow(Modifier.padding(top = 4.dp)) {
+                        TextButton(onClick = onSleep) { Text("Sleep planner") }
+                        TextButton(onClick = onScience) { Text("The science") }
+                        TextButton(onClick = onJournal) { Text("Dream journal") }
                     }
                 }
             }
@@ -266,6 +291,8 @@ private fun AlarmCard(a: Alarm, now: Long, onClick: () -> Unit, onToggle: (Boole
                 Pill(a.taskLabel())
                 Pill(a.checksLabel())
                 Pill(Sounds.label(a))
+                if (a.sunrise > 0) Pill("Sunrise ${a.sunrise}m")
+                if (a.smartWindow > 0) Pill("Smart ${a.smartWindow}m")
             }
         }
     }
