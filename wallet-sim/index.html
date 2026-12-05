@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vaultix Wallet — Simulator</title>
+<style>
+:root{--bg:#0a0a13;--card:#14141f;--card2:#1a1a2a;--bd:#25253d;--tx:#eceaf8;--mu:#8a8aa8;--ac:#7c5cff;--ac2:#3ea6ff;--up:#2ee59d;--dn:#ff5b7a;--wa:#ffb84d}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--bd);background:var(--card2);padding:7px 12px;border-radius:10px;transition:.15s}
+button:hover{border-color:var(--ac);background:#22223a}
+button.pri{background:linear-gradient(135deg,var(--ac),var(--ac2));border:0;font-weight:600;color:#fff}
+button.pri:hover{filter:brightness(1.12)}
+button.sm{padding:3px 9px;font-size:12px;border-radius:8px}
+button.dng{border-color:#5a2535;color:var(--dn)}
+button.on{background:var(--ac);border-color:var(--ac);color:#fff}
+input,select,textarea{background:#0e0e18;border:1px solid var(--bd);border-radius:9px;padding:7px 10px;width:100%;outline:0}
+input:focus,select:focus,textarea:focus{border-color:var(--ac)}
+input[type=range]{padding:0;accent-color:var(--ac);height:20px}
+input[type=checkbox]{width:auto}
+.up{color:var(--up)}.dn{color:var(--dn)}.mu{color:var(--mu)}.wa{color:var(--wa)}
+#shell{display:grid;grid-template-columns:210px 1fr;min-height:100vh}
+#side{border-right:1px solid var(--bd);padding:18px 12px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:4px;background:#0c0c17}
+.logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px;padding:4px 8px 16px}
+.logo i{width:28px;height:28px;border-radius:9px;background:linear-gradient(135deg,var(--ac),var(--ac2));display:grid;place-items:center;font-style:normal;font-size:15px}
+.nav{display:flex;gap:10px;align-items:center;background:none;border:0;text-align:left;padding:10px 12px;border-radius:11px;color:var(--mu);font-weight:500}
+.nav:hover{background:var(--card);color:var(--tx)}
+.nav.act{background:var(--card2);color:var(--tx);box-shadow:inset 3px 0 var(--ac)}
+.nav span{font-size:17px;width:22px;text-align:center}
+.me{margin-top:auto;background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:10px;font-size:12px}
+#main{min-width:0;padding:0 22px 40px}
+#top{display:flex;align-items:center;gap:12px;padding:14px 0;flex-wrap:wrap;position:sticky;top:0;background:linear-gradient(var(--bg) 80%,transparent);z-index:5}
+#top h2{margin:0;font-size:20px;flex:1}
+.clock{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:6px 12px;font-variant-numeric:tabular-nums;font-size:13px}
+.spd{display:flex;gap:4px}
+#ticker{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:7px 12px;margin-bottom:16px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:16px}
+.card h3{margin:0 0 10px;font-size:13px;color:var(--mu);font-weight:600;text-transform:uppercase;letter-spacing:.06em}
+.hero{background:radial-gradient(120% 140% at 0 0,#4a2fd4 0,#2b4fd8 45%,#14142a 100%);border:0;position:relative;overflow:hidden}
+.hero .big{font-size:42px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.hero .acts{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+.hero button{background:rgba(255,255,255,.14);border:0;backdrop-filter:blur(6px);padding:9px 16px;border-radius:12px;font-weight:600}
+.hero button:hover{background:rgba(255,255,255,.26)}
+.grid{display:grid;gap:14px}
+.g4{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+.g2{grid-template-columns:repeat(auto-fit,minmax(340px,1fr))}
+.stat .v{font-size:21px;font-weight:650;font-variant-numeric:tabular-nums}
+.stat .s{font-size:12px;color:var(--mu)}
+.row{display:flex;align-items:center;gap:12px}
+.sp{flex:1}
+.chart{width:100%;height:230px;display:block}
+.chart.sm{height:150px}
+canvas[data-spark]{width:90px;height:32px;display:block}
+.rng{display:flex;gap:4px;margin:6px 0}
+.ico{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:12px;color:#fff;flex:none;text-shadow:0 1px 2px #0006}
+.arow{display:grid;grid-template-columns:minmax(150px,1.4fr) 1fr .8fr 90px 1fr auto;gap:12px;align-items:center;padding:11px 12px;border-radius:12px;cursor:pointer;border:1px solid transparent}
+.arow:hover{background:var(--card2)}
+.arow.sel{background:var(--card2);border-color:var(--ac)}
+.arow.hd{color:var(--mu);font-size:11px;text-transform:uppercase;letter-spacing:.06em;cursor:default}
+.arow.hd:hover{background:none}
+.arow .n{display:flex;gap:10px;align-items:center;min-width:0}
+.arow .n b{display:block}
+.num{font-variant-numeric:tabular-nums}
+.r{text-align:right}
+.split{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(320px,1fr);gap:14px;align-items:start}
+.mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:14px}
+.mcard{display:flex;flex-direction:column;gap:10px}
+.mimg{width:64px;height:40px;flex:none}
+.fan{transform-box:fill-box;transform-origin:center}
+.on .fan{animation:spin .6s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.specs{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;font-size:12px;color:var(--mu)}
+.specs b{color:var(--tx);font-weight:600}
+.bar{height:6px;background:#0e0e18;border-radius:6px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:6px;transition:width .3s}
+.own{border-top:1px solid var(--bd);padding-top:10px;display:flex;flex-direction:column;gap:8px}
+.btns{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.tx{display:grid;grid-template-columns:34px 1fr auto;gap:12px;align-items:center;padding:10px 4px;border-bottom:1px solid var(--bd)}
+.tx:last-child{border:0}
+.tx .ti{width:34px;height:34px;border-radius:50%;background:var(--card2);display:grid;place-items:center}
+.pill{display:inline-block;padding:1px 8px;border-radius:20px;font-size:11px;background:var(--card2);border:1px solid var(--bd);color:var(--mu)}
+.fld{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mu)}
+.fld.chk{flex-direction:row;align-items:center;gap:8px;color:var(--tx)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#modal{position:fixed;inset:0;background:#000a;backdrop-filter:blur(4px);display:none;align-items:center;justify-content:center;z-index:50;padding:14px}
+#modal.show{display:flex}
+.mbox{background:var(--card);border:1px solid var(--bd);border-radius:18px;padding:20px;width:min(520px,100%);max-height:92vh;overflow:auto}
+.mbox h3{margin:0 0 14px;font-size:18px}
+.mbox .btns{margin-top:14px;justify-content:flex-end}
+.tabs{display:flex;background:#0e0e18;border-radius:10px;padding:3px;gap:3px;margin-bottom:12px}
+.tabs button{flex:1;border:0;background:none}
+.tabs button.on{background:var(--ac)}
+#toasts{position:fixed;right:16px;bottom:16px;display:flex;flex-direction:column;gap:8px;z-index:60;pointer-events:none}
+.toast{background:var(--card2);border:1px solid var(--bd);border-left:3px solid var(--ac);padding:10px 14px;border-radius:10px;max-width:340px;animation:in .25s;box-shadow:0 6px 24px #0008}
+@keyframes in{from{transform:translateY(10px);opacity:0}}
+.sec{margin:22px 0 10px;font-size:15px;font-weight:650;display:flex;align-items:center;gap:10px}
+.evg{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.evg button{text-align:left}
+.ach{display:flex;gap:10px;align-items:center;padding:8px 0;opacity:.45}
+.ach.ok{opacity:1}
+.qr{background:#fff;padding:8px;border-radius:12px;width:168px;margin:8px auto}
+.addr{word-break:break-all;font-family:ui-monospace,monospace;font-size:12px;background:#0e0e18;padding:8px 10px;border-radius:9px;border:1px solid var(--bd)}
+@media(max-width:860px){
+ #shell{grid-template-columns:1fr}
+ #side{position:fixed;bottom:0;left:0;right:0;top:auto;height:auto;flex-direction:row;justify-content:space-around;padding:6px;z-index:20;border:0;border-top:1px solid var(--bd)}
+ .logo,.me{display:none}
+ .nav{flex-direction:column;gap:0;padding:6px 8px;font-size:11px}
+ #main{padding:0 12px 90px}
+ .split{grid-template-columns:1fr}
+ .arow{grid-template-columns:1.5fr 1fr 1fr auto}
+ .arow .hide{display:none}
+ .hero .big{font-size:34px}
+ .g2{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<div id="shell">
+ <nav id="side"></nav>
+ <div id="main">
+  <div id="top"></div>
+  <div id="ticker"></div>
+  <div id="view"></div>
+ </div>
+</div>
+<div id="modal"></div>
+<div id="toasts"></div>
+
+<script>
+/* ============ helpers ============ */
+const $=(s,e=document)=>e.querySelector(s),$$=(s,e=document)=>[...e.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+function gauss(){let u=0,v=0;while(!u)u=Math.random();while(!v)v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)}
+function usd(n,d){if(!isFinite(n))return'$0.00';const a=Math.abs(n);const dd=d!=null?d:(a>=1?2:a>=.01?4:6);return(n<0?'-':'')+'$'+a.toLocaleString('en-US',{minimumFractionDigits:dd,maximumFractionDigits:dd})}
+function usdC(n){const a=Math.abs(n);if(a>=1e9)return(n<0?'-':'')+'$'+(a/1e9).toFixed(2)+'B';if(a>=1e7)return(n<0?'-':'')+'$'+(a/1e6).toFixed(2)+'M';return usd(n,a>=1000?0:2)}
+function qty(n){const a=Math.abs(n);const d=a>=1000?2:a>=1?4:a>=.01?6:8;return n.toLocaleString('en-US',{maximumFractionDigits:d})}
+function pct(n){return(n>=0?'+':'')+(n*100).toFixed(2)+'%'}
+function hashFmt(t){return t>=1e6?(t/1e6).toFixed(2)+' EH/s':t>=1e3?(t/1e3).toFixed(2)+' PH/s':t.toFixed(t<10?2:1)+' TH/s'}
+function powFmt(kw){return kw>=1000?(kw/1000).toFixed(2)+' MW':kw>=1?kw.toFixed(2)+' kW':(kw*1000).toFixed(0)+' W'}
+const lerpc=(a,b,t)=>a+(b-a)*t;
+
+/* ============ state ============ */
+const KEY='vaultix_sim_v1';
+const TYPES={crypto:{beta:1,l:'Crypto'},stock:{beta:.5,l:'Stock'},commodity:{beta:.2,l:'Commodity'},stable:{beta:0,l:'Stablecoin'}};
+function seedHist(price,vol,drift,n=500){const p=[1];for(let i=1;i<n;i++)p.push(p[i-1]*Math.exp(vol*gauss()+drift));const k=price/p[n-1];return p.map(x=>x*k)}
+function mkAsset(o){const a=Object.assign({id:o.sym.toUpperCase(),type:'crypto',vol:.01,drift:0,apy:0,beta:TYPES[o.type||'crypto'].beta,color:'#7c5cff',hold:0,cost:0,imp:0,mom:0,target:null,frozen:false,aAbove:null,aBelow:null,watch:true},o);a.id=a.sym.toUpperCase();a.sym=a.id;a.ref=a.ref||a.price;a.hist=a.hist||seedHist(a.price,a.vol,a.drift);a.cost=a.cost||a.hold*a.price;return a}
+const MINERS0=[
+ {name:'PocketHash Mini',tier:'Starter',cost:90,hash:2,power:60,col:'#4aa3ff'},
+ {name:'NanoHash S1',tier:'Home',cost:650,hash:22,power:700,col:'#7c5cff'},
+ {name:'TerraRig T9',tier:'Pro',cost:3400,hash:120,power:3300,col:'#2ee59d'},
+ {name:'HyperCube X',tier:'Industrial',cost:14500,hash:540,power:12700,col:'#ffb84d'},
+ {name:'Titan Container',tier:'Datacenter',cost:220000,hash:5000,power:105000,col:'#ff6b9a'},
+ {name:'Quantum Array Q1',tier:'Hyperscale',cost:2200000,hash:50000,power:800000,col:'#ff5b3a'}
+].map((m,i)=>Object.assign(m,{id:'m'+i,count:0,act:0,oc:100,cond:100}));
+function defaultState(){
+ const S={v:1,t:0,cash:12500,speed:1,paused:false,sentiment:0,volMult:1,fee:.001,eventRate:1,name:'Main Wallet',
+  addr:'0x'+Array.from({length:40},()=>'0123456789abcdef'[Math.random()*16|0]).join(''),
+  assets:[
+   mkAsset({sym:'BTC',name:'Bitcoin',type:'crypto',price:67420,vol:.0085,drift:.00002,color:'#f7931a',hold:.08}),
+   mkAsset({sym:'ETH',name:'Ethereum',type:'crypto',price:3480,vol:.011,drift:.00002,apy:.035,color:'#627eea',hold:1.5}),
+   mkAsset({sym:'SOL',name:'Solana',type:'crypto',price:168,vol:.018,drift:.00002,apy:.065,color:'#14c98b',hold:12}),
+   mkAsset({sym:'DOGE',name:'Dogecoin',type:'crypto',price:.164,vol:.022,color:'#c2a633',hold:5000}),
+   mkAsset({sym:'XAU',name:'Gold (oz)',type:'commodity',price:2640,vol:.0015,drift:.000008,color:'#d9a82b',hold:.5}),
+   mkAsset({sym:'NVX',name:'NovaTech Inc.',type:'stock',price:912,vol:.005,drift:.00002,color:'#5aa800',hold:3}),
+   mkAsset({sym:'USDX',name:'StableUSD',type:'stable',price:1,vol:.0003,apy:.05,color:'#26a17b',hold:500,target:1})
+  ],
+  miners:MINERS0.map(m=>({...m})),
+  m:{coin:'BTC',diff:1,diffDrift:.0003,elecBase:.12,elecVol:.04,noise:1,evMult:1,evLeft:0,elec:.12,maintRate:.00003,maintN:1,maintVol:.03,
+     hosting:.25,pue:1.35,baseRev:.0085,revMult:8,autoOff:false,up:{cool:0,solar:0,fw:0},elecHist:[],mpEvt:0},
+  stats:{mined:0,elec:0,maint:0,host:0,realized:0,day:{coins:0,rev:0,cost:0}},
+  tx:[],news:[],net:[],ach:{},ui:{tab:'wallet',sel:'BTC',rng:{}}};
+ S.miners[0].count=S.miners[0].act=2;S.miners[1].count=S.miners[1].act=1;
+ for(let i=0;i<500;i++)S.m.elecHist.push(S.m.elecBase*(1+.18*Math.sin(2*Math.PI*(i%24)/24))*(1+.05*gauss()));
+ const n=500;S.net=[];for(let i=0;i<n;i++){let v=S.cash;S.assets.forEach(a=>v+=a.hold*a.hist[a.hist.length-n+i]);S.net.push(v)}
+ S.news.push({t:0,h:'Welcome to Vaultix. Everything here is simulated — tweak anything you like.',tone:0});
+ return S;
+}
+let S;
+try{const raw=localStorage.getItem(KEY);S=raw?JSON.parse(raw):null}catch(e){S=null}
+if(!S||S.v!==1)S=defaultState();
+const asset=id=>S.assets.find(a=>a.id===id);
+const bal=id=>id==='USD'?S.cash:(asset(id)?.hold||0);
+const px=id=>id==='USD'?1:(asset(id)?.price||0);
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+
+/* ============ economy ============ */
+function netWorth(){return S.cash+S.assets.reduce((s,a)=>s+a.hold*a.price,0)}
+function valBy(type){return S.assets.filter(a=>type.includes(a.type)).reduce((s,a)=>s+a.hold*a.price,0)}
+function chg(a,n){const h=a.hist;const i=h.length-1-n;return i<0?0:h[h.length-1]/h[i]-1}
+function addTx(type,title,sub,amt,sym,usdv){S.tx.unshift({t:S.t,type,title,sub,amt,sym,usd:usdv});if(S.tx.length>300)S.tx.length=300}
+function news(h,tone=0){S.news.unshift({t:S.t,h,tone});if(S.news.length>80)S.news.length=80}
+function toast(msg,tone){const d=document.createElement('div');d.className='toast';if(tone)d.style.borderLeftColor=tone>0?'var(--up)':'var(--dn)';d.textContent=msg;$('#toasts').appendChild(d);setTimeout(()=>d.remove(),4500)}
+function unitCalc(m,oc=1){ // profit per single unit at 100% condition
+ const M=S.m,coin=asset(M.coin)||S.assets[0];const pue=Math.max(1,M.pue-.05*M.up.cool),sol=1-.08*M.up.solar,hb=1+.03*M.up.fw;
+ const t=m.hash*oc*hb,k=m.power*oc*oc*pue/1000;const cn=t*M.baseRev*M.revMult/coin.ref/M.diff;
+ const r=cn*coin.price,c=k*M.elec*sol,mt=m.cost*M.maintRate*M.maintN;return{t,k,r,c,mt,p:r-c-mt}}
+function miningCalc(){
+ const M=S.m,coin=asset(M.coin)||S.assets[0];const pue=Math.max(1,M.pue-.05*M.up.cool),sol=1-.08*M.up.solar,hb=1+.03*M.up.fw;
+ const per=[];const T={th:0,kw:0,rev:0,el:0,mt:0,host:S.miners.some(m=>m.count>0)?M.hosting:0,coins:0};
+ S.miners.forEach(m=>{const act=Math.min(m.act,m.count);let t=0,k=0,r=0,c=0,cn=0,idle=false;const mt=m.count*m.cost*M.maintRate*M.maintN;
+  if(act>0&&m.cond>0){const oc=m.oc/100;t=m.hash*act*oc*hb*(.5+.5*m.cond/100);k=m.power*act*oc*oc*pue/1000;cn=t*M.baseRev*M.revMult/coin.ref/M.diff;r=cn*coin.price;c=k*M.elec*sol;
+   if(M.autoOff&&r<c+mt){t=k=r=c=cn=0;idle=true}}
+  per.push({t,k,r,c,mt,cn,idle,p:r-c-mt});T.th+=t;T.kw+=k;T.rev+=r;T.el+=c;T.mt+=mt;T.coins+=cn});
+ T.cost=T.el+T.mt+T.host;T.profit=T.rev-T.cost;T.per=per;T.coin=coin;return T}
+let CALC;
+
+/* ============ events ============ */
+function shock(sel,p,imp=0){S.assets.forEach(a=>{if(sel==='all'||sel===a.type||sel===a.id||(sel==='risk'&&(a.type==='crypto'||a.type==='stock'))){a.price=Math.max(1e-6,a.price*(1+p));a.imp+=imp;a.hist[a.hist.length-1]=a.price}})}
+const EVENTS={
+ bull:{l:'Bull run',e:'🐂',rand:1,run(){shock('crypto',.12,.002);news('Retail FOMO drives a broad crypto rally',1)}},
+ crash:{l:'Market crash',e:'💥',rand:1,run(){shock('risk',-.16,-.003);news('Panic selling hits risk assets',-1)}},
+ etf:{l:'ETF approved',e:'📈',rand:1,run(){shock('BTC',.1,.002);shock('ETH',.05,.001);news('Regulators approve a new spot crypto ETF',1)}},
+ hack:{l:'Exchange hack',e:'🕳️',rand:1,run(){shock('crypto',-.09,-.002);news('Major exchange reports a security breach',-1)}},
+ reg:{l:'Regulation ban',e:'⚖️',rand:1,run(){shock('crypto',-.07,-.0015);news('Lawmakers propose tougher crypto rules',-1)}},
+ whale:{l:'Whale buys',e:'🐋',rand:1,run(){const a=pick(S.assets.filter(a=>a.type==='crypto'));shock(a.id,.06,.0015);news('Whale wallet accumulates '+a.sym,1)}},
+ earn:{l:'Earnings beat',e:'💼',rand:1,run(){shock('stock',.08,.001);news('Tech earnings beat expectations',1)}},
+ rate:{l:'Rate cut',e:'🏦',rand:1,run(){shock('stock',.03,.0005);shock('commodity',.025,.0004);shock('crypto',.04,.0006);news('Central bank cuts interest rates',1)}},
+ heat:{l:'Heatwave',e:'🔥',rand:1,run(){S.m.evMult=1.7;S.m.evLeft=36;news('Heatwave strains the grid — electricity prices spike',-1)}},
+ solar:{l:'Cheap power',e:'☀️',rand:1,run(){S.m.evMult=.55;S.m.evLeft=36;news('Renewable surplus pushes power prices down',1)}},
+ surge:{l:'Hashrate surge',e:'⛏️',rand:1,run(){S.m.diff*=1.18;news('Network hashrate surges — difficulty +18%',-1)}},
+ drop:{l:'Miners capitulate',e:'📉',rand:0,run(){S.m.diff*=.8;news('Miners go offline — difficulty -20%',1)}},
+ halv:{l:'Halving',e:'✂️',rand:0,run(){S.m.revMult*=.5;shock('crypto',.05,.001);news('Block reward halving! Mining revenue cut 50%',0)}},
+ moon:{l:'Moon shot',e:'🚀',rand:0,run(){shock('crypto',.5,.004);news('Crypto goes parabolic',1)}},
+ rug:{l:'Rug pull',e:'🧨',rand:0,run(){const a=pick(S.assets.filter(a=>a.type==='crypto'));shock(a.id,-.6,-.01);news(a.sym+' collapses 60% in minutes',-1)}},
+ depeg:{l:'Stable depeg',e:'⚓',rand:0,run(){shock('stable',-.04,0);news('Stablecoin briefly loses its peg',-1)}}
+};
+function runEvent(k){EVENTS[k].run();toast(S.news[0].h,S.news[0].tone)}
+
+/* ============ simulation step ============ */
+function step(){
+ S.t++;const M=S.m;
+ // power price
+ M.noise=clamp(M.noise+(1-M.noise)*.08+M.elecVol*gauss(),.35,3.5);
+ if(M.evLeft>0){M.evLeft--;if(!M.evLeft)M.evMult=1}
+ M.maintN=clamp(M.maintN+(1-M.maintN)*.06+M.maintVol*gauss(),.4,3);
+ M.elec=Math.max(.001,M.elecBase*M.noise*M.evMult*(1+.18*Math.sin(2*Math.PI*((S.t%24)-6)/24)));
+ M.elecHist.push(M.elec);if(M.elecHist.length>800)M.elecHist.shift();
+ M.diff=Math.max(.02,M.diff*Math.exp(M.diffDrift+.004*gauss()));
+ // prices
+ S.assets.forEach(a=>{
+  if(!a.frozen){let r=a.drift+a.imp+S.sentiment*a.beta+a.vol*S.volMult*gauss()+a.mom*.15;
+   a.imp*=.85;if(Math.abs(a.imp)<1e-6)a.imp=0;
+   if(a.target>0)r+=Math.log(a.target/a.price)*.12;
+   if(Math.random()<.004*S.volMult&&a.vol>0)r+=gauss()*a.vol*4;
+   r=clamp(r,-.5,.5);a.mom=r;a.price=Math.max(1e-6,a.price*Math.exp(r))}
+  if(a.apy>0&&a.hold>0){const y=a.hold*(Math.pow(1+a.apy,1/8760)-1);a.hold+=y;a.cost+=y*a.price*0;}
+  a.hist.push(a.price);if(a.hist.length>800)a.hist.shift();
+  if(a.aAbove&&a.price>=a.aAbove){toast(`🔔 ${a.sym} rose above ${usd(a.aAbove)}`,1);a.aAbove=null}
+  if(a.aBelow&&a.price<=a.aBelow){toast(`🔔 ${a.sym} fell below ${usd(a.aBelow)}`,-1);a.aBelow=null}
+ });
+ // mining
+ CALC=miningCalc();const C=CALC,coin=C.coin;
+ S.miners.forEach((m,i)=>{const p=C.per[i];if(p.t>0)m.cond=Math.max(0,m.cond-.03*Math.pow(m.oc/100,3)*(1-.12*S.m.up.cool)*Math.min(m.act,m.count)/Math.max(1,Math.min(m.act,m.count)))});
+ coin.hold+=C.coins;coin.cost+=C.rev;
+ S.cash-=C.cost;
+ const st=S.stats;st.mined+=C.rev;st.elec+=C.el;st.maint+=C.mt;st.host+=C.host;st.day.coins+=C.coins;st.day.rev+=C.rev;st.day.cost+=C.cost;
+ if(S.t%24===0&&st.day.rev>0){addTx('mine','Mining payout (24h)',`Power & upkeep ${usd(st.day.cost)}`,st.day.coins,coin.sym,st.day.rev);st.day={coins:0,rev:0,cost:0}}
+ // random events
+ if(S.eventRate>0&&Math.random()<.035*S.eventRate){runEvent(pick(Object.keys(EVENTS).filter(k=>EVENTS[k].rand)))}
+ S.net.push(netWorth());if(S.net.length>900)S.net.shift();
+ if(S.t%10===0)checkAch();
+ if(S.t%5===0)save();
+}
+const ACH=[
+ ['first','First Block','Own your first miner',()=>S.miners.some(m=>m.count>0)],
+ ['farm','Mining Farm','Own 25 miners in total',()=>S.miners.reduce((s,m)=>s+m.count,0)>=25],
+ ['k100','Six Figures','Net worth reaches $100,000',()=>netWorth()>=1e5],
+ ['m1','Millionaire','Net worth reaches $1,000,000',()=>netWorth()>=1e6],
+ ['prof','In the Green','Mining profit above $100/hr',()=>CALC&&CALC.profit>=100],
+ ['div','Diversified','Hold 5 different assets',()=>S.assets.filter(a=>a.hold>0).length>=5],
+ ['hodl','Diamond Hands','Survive 30 days',()=>S.t>=720],
+ ['god','Market Maker','Move a price by hand',()=>S.ach.touched]
+];
+function checkAch(){ACH.forEach(([id,n,d,f])=>{if(!S.ach[id]&&f()){S.ach[id]=S.t+1;toast('🏆 Achievement: '+n,1)}})}
+
+/* ============ charts ============ */
+function drawChart(cv,data,o={}){
+ const dpr=Math.min(2,window.devicePixelRatio||1),w=cv.clientWidth,h=cv.clientHeight;if(!w||!h||data.length<2)return;
+ if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr)}
+ const c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);
+ let mn=Infinity,mx=-Infinity;for(const v of data){if(v<mn)mn=v;if(v>mx)mx=v}
+ if(mn===mx){mn*=.995;mx*=1.005}const pad=(mx-mn)*.08;mn-=pad;mx+=pad;
+ const pt=o.spark?2:12,pb=o.spark?2:12,n=data.length;
+ const X=i=>i/(n-1)*w,Y=v=>pt+(1-(v-mn)/(mx-mn))*(h-pt-pb);
+ const col=o.color||(data[n-1]>=data[0]?'#2ee59d':'#ff5b7a');
+ if(!o.spark){c.strokeStyle='#ffffff10';c.fillStyle='#8a8aa8';c.font='11px system-ui';c.lineWidth=1;
+  for(let g=0;g<4;g++){const y=pt+g*(h-pt-pb)/3;c.beginPath();c.moveTo(0,y);c.lineTo(w,y);c.stroke();const v=mx-(mx-mn)*g/3;c.fillText(o.fmt?o.fmt(v):v.toFixed(2),4,y-3)}}
+ c.beginPath();for(let i=0;i<n;i++){const x=X(i),y=Y(data[i]);i?c.lineTo(x,y):c.moveTo(x,y)}
+ c.lineWidth=o.spark?1.5:2;c.strokeStyle=col;c.lineJoin='round';c.stroke();
+ c.lineTo(w,h);c.lineTo(0,h);c.closePath();const g=c.createLinearGradient(0,0,0,h);g.addColorStop(0,col+(o.spark?'33':'44'));g.addColorStop(1,col+'00');c.fillStyle=g;c.fill();
+ if(o.hv!=null&&!o.spark){const i=clamp(o.hv,0,n-1),x=X(i),y=Y(data[i]);c.strokeStyle='#ffffff40';c.beginPath();c.moveTo(x,0);c.lineTo(x,h);c.stroke();
+  c.fillStyle=col;c.beginPath();c.arc(x,y,4,0,7);c.fill();
+  const ago=n-1-i,tt=(o.fmt?o.fmt(data[i]):data[i].toFixed(2))+'  ·  '+(ago?`${ago<48?ago+'h':(ago/24).toFixed(1)+'d'} ago`:'now');
+  c.font='12px system-ui';const tw=c.measureText(tt).width+16;let bx=clamp(x-tw/2,2,w-tw-2);
+  c.fillStyle='#0b0b14ee';c.strokeStyle='#25253d';c.beginPath();c.roundRect(bx,4,tw,22,6);c.fill();c.stroke();c.fillStyle='#eceaf8';c.fillText(tt,bx+8,19)}
+}
+function series(key){
+ if(key==='net')return S.net;if(key==='elec')return S.m.elecHist;
+ if(key.startsWith('a:')){const a=asset(key.slice(2));return a?a.hist:[]}return[]}
+function fmtFor(key){return key==='elec'?v=>'$'+v.toFixed(4):key==='net'?v=>usdC(v):v=>usd(v)}
+function sliceR(key,d){const r=S.ui.rng[key]??168;return r&&d.length>r?d.slice(-r):d}
+function paintCharts(){
+ $$('canvas[data-chart]').forEach(cv=>{const k=cv.dataset.chart;const d=sliceR(k,series(k));
+  cv._f=()=>drawChart(cv,d,{fmt:fmtFor(k),hv:cv._hv,color:k==='elec'?'#ffb84d':k==='net'?undefined:(asset(k.slice(2))?.color)});cv._f()});
+ $$('canvas[data-spark]').forEach(cv=>{const k=cv.dataset.spark;drawChart(cv,series(k).slice(-48),{spark:1})});
+}
+function hookCharts(){$$('canvas[data-chart]').forEach(cv=>{
+ const mv=e=>{const r=cv.getBoundingClientRect(),x=(e.touches?e.touches[0].clientX:e.clientX)-r.left;const d=sliceR(cv.dataset.chart,series(cv.dataset.chart));cv._hv=Math.round(x/r.width*(d.length-1));cv._f&&cv._f()};
+ cv.onmousemove=mv;cv.ontouchmove=mv;cv.onmouseleave=()=>{cv._hv=null;cv._f&&cv._f()}})}
+function rangeBtns(key,def=168){const r=S.ui.rng[key]??def;return`<div class="rng">${[[24,'1D'],[168,'1W'],[720,'1M'],[0,'All']].map(([v,l])=>`<button class="sm ${r===v?'on':''}" data-a="rng" data-k="${key}" data-v="${v}">${l}</button>`).join('')}</div>`}
+
+/* ============ live bindings ============ */
+const sgn=(n,f)=>(n>=0?'+':'-')+f(Math.abs(n));
+function B(k){
+ const [f,x]=k.split('|');let a,i;
+ switch(f){
+  case'net':return usd(netWorth());
+  case'net24':{const n=S.net,d=netWorth()-n[Math.max(0,n.length-25)];const p=d/Math.max(1,netWorth()-d);return[`${sgn(d,v=>usd(v))}  (${pct(p)}) · 24h`,d>=0?'up':'dn']}
+  case'cash':return usd(S.cash);
+  case'cashc':return[usd(S.cash),S.cash<0?'dn':''];
+  case'crypto':return usd(valBy(['crypto']));
+  case'other':return usd(valBy(['stock','commodity','stable']));
+  case'mprofit':return[sgn(CALC.profit,v=>usd(v))+'/hr',CALC.profit>=0?'up':'dn'];
+  case'mrev':return usd(CALC.rev)+'/hr';
+  case'mcost':return usd(CALC.cost)+'/hr';
+  case'mel':return usd(CALC.el)+' power · '+usd(CALC.mt)+' upkeep · '+usd(CALC.host)+' host';
+  case'mhash':return hashFmt(CALC.th);
+  case'mkw':return powFmt(CALC.kw)+' draw';
+  case'melec':return'$'+S.m.elec.toFixed(4)+'/kWh';
+  case'mdiff':return S.m.diff.toFixed(3)+'×';
+  case'mcoins':return qty(CALC.coins)+' '+CALC.coin.sym+'/hr';
+  case'mday':return usd(CALC.profit*24)+' / day';
+  case'mtot':return usdC(S.stats.mined);
+  case'mbe':{const c=CALC.coin,mine=CALC.coins;return mine>0?'Break-even '+c.sym+' price '+usd(CALC.cost/mine):'—'}
+  case'p':a=asset(x);return a?usd(a.price):'';
+  case'c24':a=asset(x);{const c=chg(a,24);return[pct(c),c>=0?'up':'dn']}
+  case'c7':a=asset(x);{const c=chg(a,168);return[pct(c),c>=0?'up':'dn']}
+  case'hv':a=asset(x);return a.hold>0?usd(a.hold*a.price):'—';
+  case'hq':a=asset(x);return a.hold>0?qty(a.hold)+' '+a.sym:'';
+  case'pl':a=asset(x);{if(a.hold<=0)return'';const d=a.hold*a.price-a.cost;return[`${sgn(d,v=>usd(v))} (${pct(d/Math.max(1e-9,a.cost))})`,d>=0?'up':'dn']}
+  case'mu':i=+x;{const u=unitCalc(S.miners[i]);return[sgn(u.p,v=>usd(v))+'/hr per unit',u.p>=0?'up':'dn']}
+  case'ms':i=+x;{const m=S.miners[i],p=CALC.per[i];return m.count?`${Math.min(m.act,m.count)}/${m.count} running · ${hashFmt(p.t)} · ${p.idle?'idle (unprofitable)':usd(p.p)+'/hr net'}`:''}
+  case'mcn':i=+x;return`Condition ${S.miners[i].cond.toFixed(1)}%`;
+  case'day':return`Day ${Math.floor(S.t/24)+1} · ${String(S.t%24).padStart(2,'0')}:00`;
+  case'fng':{const c=S.assets.filter(a=>a.type==='crypto');const v=clamp(50+c.reduce((s,a)=>s+chg(a,168),0)/Math.max(1,c.length)*300,0,100);return`${Math.round(v)} · ${v<25?'Extreme Fear':v<45?'Fear':v<55?'Neutral':v<75?'Greed':'Extreme Greed'}`}
+  case'news':return S.news[0]?`📰 ${S.news[0].h}`:'';
+  case'sent':return(S.sentiment*100).toFixed(2)+'%/hr';
+ }return''}
+function bw(k){const[f,x]=k.split('|');if(f==='cond'){const c=S.miners[+x].cond;return[c,c>60?'var(--up)':c>25?'var(--wa)':'var(--dn)']}return[0,'']}
+function live(){
+ $$('[data-b]').forEach(el=>{const r=B(el.dataset.b);const t=Array.isArray(r)?r[0]:r;if(el.textContent!==t)el.textContent=t;if(Array.isArray(r)){el.classList.toggle('up',r[1]==='up');el.classList.toggle('dn',r[1]==='dn')}});
+ $$('[data-bw]').forEach(el=>{const[w,c]=bw(el.dataset.bw);el.style.width=w+'%';el.style.background=c});
+ $$('.mcard').forEach(el=>el.classList.toggle('on',(CALC?.per[+el.dataset.i]?.t||0)>0));
+ paintCharts();
+}
+const b=(k,c='',tag='span')=>`<${tag} class="${c}" data-b="${k}"></${tag}>`;
+const ico=a=>`<div class="ico" style="background:${a.color}">${esc(a.sym.slice(0,4))}</div>`;
+
+/* ============ views ============ */
+const TABS=[['wallet','💼','Wallet'],['invest','📊','Invest'],['mining','⛏️','Mining'],['sandbox','🎛️','Sandbox'],['activity','🧾','Activity']];
+function chrome(){
+ $('#side').innerHTML=`<div class="logo"><i>◈</i>Vaultix</div>`+TABS.map(([k,e,l])=>`<button class="nav ${S.ui.tab===k?'act':''}" data-a="tab" data-k="${k}"><span>${e}</span>${l}</button>`).join('')+
+  `<div class="me"><b>${esc(S.name)}</b><div class="mu" style="word-break:break-all">${esc(S.addr.slice(0,10))}…${esc(S.addr.slice(-6))}</div><div class="mu" style="margin-top:4px">Simulated · not real money</div></div>`;
+ const t=TABS.find(x=>x[0]===S.ui.tab);
+ $('#top').innerHTML=`<h2>${t[1]} ${t[2]}</h2><div class="clock" data-b="day"></div><div class="spd">${[[0,'⏸'],[1,'1×'],[5,'5×'],[20,'20×'],[100,'100×']].map(([v,l])=>`<button class="sm ${(v===0?S.paused:(!S.paused&&S.speed===v))?'on':''}" data-a="speed" data-v="${v}">${l}</button>`).join('')}</div>`;
+}
+function vWallet(){
+ const held=S.assets.filter(a=>a.hold>0);
+ return`<div class="grid">
+ <div class="card hero"><div style="opacity:.8">Total balance · ${esc(S.name)}</div><div class="big" data-b="net"></div><div data-b="net24" style="font-weight:600"></div>
+  <div class="acts"><button data-a="send">↑ Send</button><button data-a="receive">↓ Receive</button><button data-a="swap">⇄ Swap</button><button data-a="trade" data-id="${esc(S.ui.sel)}" data-mode="buy">＋ Buy</button><button data-a="addfunds">🏦 Add funds</button></div></div>
+ <div class="grid g4">
+  <div class="card stat"><h3>Cash</h3><div class="v" data-b="cashc"></div><div class="s">Available to spend</div></div>
+  <div class="card stat"><h3>Crypto</h3><div class="v" data-b="crypto"></div><div class="s">Coins &amp; tokens</div></div>
+  <div class="card stat"><h3>Stocks &amp; metals</h3><div class="v" data-b="other"></div><div class="s">Incl. stablecoins</div></div>
+  <div class="card stat"><h3>Mining profit</h3><div class="v" data-b="mprofit"></div><div class="s" data-b="mday"></div></div></div>
+ <div class="card"><h3>Net worth</h3>${rangeBtns('net')}<canvas class="chart" data-chart="net"></canvas></div>
+ <div class="card"><h3>Your assets</h3>
+  <div class="arow hd"><div>Asset</div><div class="r">Price</div><div class="r">24h</div><div class="hide">7d</div><div class="r">Value</div><div></div></div>
+  <div class="arow" style="cursor:default"><div class="n"><div class="ico" style="background:#2775ca">$</div><div><b>US Dollar</b><span class="mu">Cash</span></div></div><div class="r num">$1.00</div><div></div><div class="hide"></div><div class="r num" data-b="cash"></div><div></div></div>
+  ${held.map(arow(false)).join('')||'<p class="mu">No holdings yet — head to Invest to buy something.</p>'}</div>
+ </div>`}
+const arow=sel=>a=>`<div class="arow ${sel&&S.ui.sel===a.id?'sel':''}" data-a="${sel?'selAsset':'goAsset'}" data-id="${a.id}">
+ <div class="n">${ico(a)}<div style="min-width:0"><b>${esc(a.name)}</b><span class="mu">${esc(a.sym)}${a.frozen?' · ❄ frozen':''}${a.target?' · 📌 pinned':''}</span></div></div>
+ <div class="r num" data-b="p|${a.id}"></div><div class="r num" data-b="c24|${a.id}"></div>
+ <div class="hide"><canvas data-spark="a:${a.id}"></canvas></div>
+ <div class="r num"><div data-b="hv|${a.id}"></div><div class="mu" style="font-size:12px" data-b="hq|${a.id}"></div></div>
+ <div><button class="sm" data-a="trade" data-id="${a.id}" data-mode="buy">Trade</button></div></div>`;
+function vInvest(){
+ const a=asset(S.ui.sel)||S.assets[0];if(a)S.ui.sel=a.id;
+ return`<div class="grid">
+ <div class="grid g4">
+  <div class="card stat"><h3>Fear &amp; Greed</h3><div class="v" data-b="fng" style="font-size:17px"></div><div class="s">From 7-day crypto momentum</div></div>
+  <div class="card stat"><h3>Market mood <span class="mu" data-b="sent"></span></h3><input type="range" min="-50" max="50" step="1" value="${Math.round(S.sentiment*10000)}" data-i="sent"><div class="s">Global drift — drag right for a bull market</div></div>
+  <div class="card stat"><h3>Volatility <span class="mu" id="vl">${S.volMult.toFixed(1)}×</span></h3><input type="range" min="0" max="5" step=".1" value="${S.volMult}" data-i="vol"><div class="s">Scales every asset's swings</div></div>
+  <div class="card stat"><h3>Net worth</h3><div class="v" data-b="net"></div><div class="s">Cash ${b('cash')}</div></div></div>
+ <div class="split"><div class="card"><div class="row" style="margin-bottom:6px"><h3 style="margin:0" class="sp">Markets</h3><button class="sm" data-a="addAsset">＋ New asset</button></div>
+  <div class="arow hd"><div>Asset</div><div class="r">Price</div><div class="r">24h</div><div class="hide">Trend</div><div class="r">Holding</div><div></div></div>
+  ${S.assets.map(arow(true)).join('')}</div>
+  ${a?detail(a):''}</div></div>`}
+function detail(a){return`<div class="card" style="position:sticky;top:70px"><div class="row">${ico(a)}<div class="sp"><b style="font-size:17px">${esc(a.name)}</b> <span class="pill">${TYPES[a.type]?.l||a.type}</span><div class="num"><span style="font-size:22px;font-weight:700" data-b="p|${a.id}"></span> <span data-b="c24|${a.id}"></span></div></div><button class="sm" data-a="editAsset" data-id="${a.id}">✎ Edit</button></div>
+ ${rangeBtns('a:'+a.id)}<canvas class="chart sm" data-chart="a:${a.id}"></canvas>
+ <div class="grid2" style="margin:10px 0"><div class="mu">Holding<div style="color:var(--tx)" data-b="hv|${a.id}"></div><div data-b="hq|${a.id}"></div></div><div class="mu">Profit / loss<div data-b="pl|${a.id}"></div><div>7d <span data-b="c7|${a.id}"></span></div></div>
+ <div class="btns" style="justify-content:stretch;margin:0 0 12px"><button class="pri sp" data-a="trade" data-id="${a.id}" data-mode="buy">Buy</button><button class="sp" data-a="trade" data-id="${a.id}" data-mode="sell">Sell</button></div>
+ <h3>🎛️ Market manipulation</h3>
+ <div class="btns" style="margin-bottom:8px">${[[.05,'+5%'],[.1,'+10%'],[.25,'+25%'],[1,'2×'],[-.05,'−5%'],[-.1,'−10%'],[-.25,'−25%'],[-.5,'−50%']].map(([p,l])=>`<button class="sm ${p>0?'up':'dn'}" data-a="bump" data-id="${a.id}" data-p="${p}">${l}</button>`).join('')}</div>
+ <div class="btns" style="margin-bottom:8px;flex-wrap:nowrap"><input id="setpx" type="number" step="any" placeholder="Set exact price" style="flex:1"><button data-a="setpx" data-id="${a.id}">Set</button></div>
+ <div class="fld" style="margin-bottom:8px">Trend (drift per hour): <b id="dl" class="${a.drift>=0?'up':'dn'}">${(a.drift*100).toFixed(2)}%</b><input type="range" min="-100" max="100" value="${Math.round(a.drift*1e4)}" data-i="drift" data-id="${a.id}"></div>
+ <div class="fld" style="margin-bottom:8px">Volatility per hour: <b id="xl">${(a.vol*100).toFixed(2)}%</b><input type="range" min="0" max="800" value="${Math.round(a.vol*1e4)}" data-i="avol" data-id="${a.id}"></div>
+ <div class="btns" style="justify-content:flex-start"><button class="sm ${a.frozen?'on':''}" data-a="freeze" data-id="${a.id}">❄ ${a.frozen?'Frozen':'Freeze'}</button><button class="sm ${a.target?'on':''}" data-a="pin" data-id="${a.id}">📌 ${a.target?'Pinned at '+usd(a.target):'Pin price…'}</button>${a.target?`<button class="sm" data-a="unpin" data-id="${a.id}">Unpin</button>`:''}</div></div>`}
+function minerSVG(m,on){return`<svg class="mimg" viewBox="0 0 64 40"><rect x="2" y="3" width="60" height="34" rx="6" fill="#0e0e18" stroke="${m.col}" stroke-width="2"/>${[17,47].map(x=>`<g class="fan"><circle cx="${x}" cy="20" r="11" fill="none" stroke="${m.col}" stroke-opacity=".4"/><path d="M${x} 20 L${x} 10 M${x} 20 L${x+9} 25 M${x} 20 L${x-9} 25" stroke="${m.col}" stroke-width="3" stroke-linecap="round"/></g>`).join('')}</svg>`}
+function vMining(){
+ const M=S.m,up=M.up;
+ const upg=[['cool','❄️ Cooling','Lower power overhead & wear',2000,2,5],['solar','☀️ Solar panels','−8% power bill per level',5000,1.8,8],['fw','⚡ Firmware tuning','+3% hashrate per level',3000,2,10]];
+ return`<div class="grid">
+ <div class="grid g4">
+  <div class="card stat"><h3>Hashrate</h3><div class="v" data-b="mhash"></div><div class="s" data-b="mkw"></div></div>
+  <div class="card stat"><h3>Revenue</h3><div class="v up" data-b="mrev"></div><div class="s" data-b="mcoins"></div></div>
+  <div class="card stat"><h3>Costs</h3><div class="v dn" data-b="mcost"></div><div class="s" data-b="mel" style="font-size:11px"></div></div>
+  <div class="card stat"><h3>Net profit</h3><div class="v" data-b="mprofit"></div><div class="s" data-b="mday"></div></div></div>
+ <div class="grid g2">
+  <div class="card"><div class="row"><h3 class="sp" style="margin:0">Electricity price</h3><b data-b="melec" style="font-size:18px"></b></div>${rangeBtns('elec',72)}<canvas class="chart sm" data-chart="elec"></canvas>
+   <div class="row" style="margin-top:8px"><span class="mu">Difficulty <b style="color:var(--tx)" data-b="mdiff"></b></span><span class="sp"></span><span class="mu" data-b="mbe"></span></div></div>
+  <div class="card"><h3>Mining controls</h3><div class="grid2">
+   <label class="fld">Payout coin<select data-i="coin">${S.assets.filter(a=>a.type==='crypto').map(a=>`<option ${a.id===M.coin?'selected':''}>${a.id}</option>`).join('')}</select></label>
+   <label class="fld">Lifetime mined <b style="color:var(--tx);font-size:16px" data-b="mtot"></b></label></div>
+   <label class="fld chk" style="margin:10px 0"><input type="checkbox" data-i="autoOff" ${M.autoOff?'checked':''}> Auto-shutdown miners that lose money</label>
+   <div class="btns" style="justify-content:flex-start"><button data-a="repairAll">🔧 Repair all</button><button data-a="mineSettings">⚙ Edit economy…</button></div></div></div>
+ <div class="sec">Facility upgrades</div>
+ <div class="grid g4">${upg.map(([k,n,d,c0,g,mx])=>{const lv=up[k],cost=Math.round(c0*Math.pow(g,lv));return`<div class="card"><b>${n}</b> <span class="pill">Lv ${lv}/${mx}</span><div class="mu" style="margin:4px 0 10px">${d}</div><button class="pri" data-a="upgrade" data-k="${k}" ${lv>=mx?'disabled':''}>${lv>=mx?'Maxed':'Upgrade · '+usd(cost,0)}</button></div>`}).join('')}</div>
+ <div class="sec">Miner shop <button class="sm" data-a="addMiner">＋ Custom miner</button></div>
+ <div class="mgrid">${S.miners.map((m,i)=>{const e=m.hash*1,eff=m.power/m.hash;return`<div class="card mcard" data-i="${i}">
+  <div class="row">${minerSVG(m)}<div class="sp"><b>${esc(m.name)}</b><div class="mu">${esc(m.tier)}</div></div><button class="sm" data-a="editMiner" data-i="${i}">✎</button></div>
+  <div class="specs"><span>Hashrate <b>${hashFmt(m.hash)}</b></span><span>Power <b>${m.power>=1000?(m.power/1000).toFixed(1)+' kW':m.power+' W'}</b></span><span>Efficiency <b>${eff.toFixed(1)} W/TH</b></span><span>Price <b>${usdC(m.cost)}</b></span></div>
+  <div data-b="mu|${i}"></div>
+  <div class="btns"><button class="pri" data-a="buyMiner" data-i="${i}" data-n="1">Buy 1</button><button data-a="buyMiner" data-i="${i}" data-n="5">Buy 5</button><button data-a="buyMiner" data-i="${i}" data-n="max">Max</button>${m.count?`<button class="dng" data-a="sellMiner" data-i="${i}" title="Sells for 60% of price × condition">Sell 1</button>`:''}</div>
+  ${m.count?`<div class="own"><div class="row"><b>Owned: ${m.count}</b><span class="sp"></span>Running <button class="sm" data-a="actMiner" data-i="${i}" data-d="-1">−</button><b>${Math.min(m.act,m.count)}</b><button class="sm" data-a="actMiner" data-i="${i}" data-d="1">＋</button></div>
+   <div class="mu" data-b="ms|${i}" style="font-size:12px"></div>
+   <label class="fld">Overclock <b id="ocl${i}" style="color:var(--tx)">${m.oc}%</b><input type="range" min="40" max="200" step="5" value="${m.oc}" data-i="oc" data-idx="${i}"></label>
+   <div><div class="bar"><i data-bw="cond|${i}"></i></div><div class="row mu" style="font-size:12px;margin-top:3px"><span data-b="mcn|${i}"></span><span class="sp"></span><button class="sm" data-a="repair" data-i="${i}">Repair</button></div></div></div>`:''}</div>`}).join('')}</div></div>`}
+function vSandbox(){return`<div class="grid">
+ <div class="card"><h3>Sandbox — you control the world</h3><div class="grid g4">
+  <label class="fld">Cash balance<div class="btns" style="flex-wrap:nowrap"><input id="cashIn" type="number" value="${Math.round(S.cash*100)/100}"><button data-a="setCash">Set</button></div></label>
+  <label class="fld">Sim speed (ticks/sec)<input type="number" min="0" step="any" value="${S.speed}" data-i="speed"></label>
+  <label class="fld">Trading fee %<input type="number" min="0" step="any" value="${S.fee*100}" data-i="fee"></label>
+  <label class="fld">Random event frequency<input type="range" min="0" max="5" step=".25" value="${S.eventRate}" data-i="evr"></label></div>
+  <div class="mu" style="margin-top:8px">1 tick = 1 simulated hour. Per-asset price, trend, volatility, pinning and freezing are on the Invest tab; miner stats and the power/difficulty economy are on Mining.</div></div>
+ <div class="card"><h3>Trigger a world event</h3><div class="evg">${Object.entries(EVENTS).map(([k,e])=>`<button data-a="evt" data-k="${k}">${e.e} ${e.l}</button>`).join('')}</div></div>
+ <div class="card"><h3>📰 Write your own headline</h3><div class="grid g4" style="align-items:end">
+  <label class="fld" style="grid-column:span 2">Headline<input id="nh" type="text" value="CEO tweets a single rocket emoji"></label>
+  <label class="fld">Affects<select id="nt"><option value="all">Everything</option><option value="risk">Crypto + stocks</option><option value="crypto">All crypto</option>${S.assets.map(a=>`<option value="${a.id}">${a.sym}</option>`).join('')}</select></label>
+  <label class="fld">Price move %<input id="np" type="number" value="15"></label><button class="pri" data-a="customNews">Publish</button></div></div>
+ <div class="grid g2"><div class="card"><h3>Wallet profile</h3><div class="grid2"><label class="fld">Wallet name<input id="wn" value="${esc(S.name)}"></label><label class="fld">Address<input id="wa" value="${esc(S.addr)}"></label></div><div class="btns"><button data-a="saveProfile">Save</button></div></div>
+ <div class="card"><h3>Save data</h3><div class="btns" style="justify-content:flex-start"><button data-a="export">Export</button><button data-a="import">Import</button><button class="dng" data-a="reset">Reset everything</button></div><div class="mu" style="margin-top:8px">Autosaves in this browser every few ticks.</div></div></div></div>`}
+function vActivity(){const ic={buy:'＋',sell:'−',swap:'⇄',send:'↑',receive:'↓',deposit:'🏦',mine:'⛏️'};
+ return`<div class="grid g2" style="align-items:start"><div class="card"><div class="row"><h3 class="sp" style="margin:0">Transactions</h3><button class="sm" data-a="clearTx">Clear</button></div>
+ ${S.tx.slice(0,80).map(t=>`<div class="tx"><div class="ti">${ic[t.type]||'•'}</div><div><b>${esc(t.title)}</b><div class="mu" style="font-size:12px">${esc(t.sub||'')} · Day ${Math.floor(t.t/24)+1}, ${String(t.t%24).padStart(2,'0')}:00</div></div><div class="r num"><div class="${['sell','send'].includes(t.type)?'dn':'up'}">${['sell','send'].includes(t.type)?'−':'+'}${qty(t.amt)} ${esc(t.sym)}</div><div class="mu" style="font-size:12px">${usd(t.usd)}</div></div></div>`).join('')||'<p class="mu">Nothing yet.</p>'}</div>
+ <div class="grid"><div class="card"><h3>News</h3>${S.news.slice(0,14).map(n=>`<div style="padding:6px 0;border-bottom:1px solid var(--bd)"><span class="${n.tone>0?'up':n.tone<0?'dn':'mu'}">●</span> ${esc(n.h)} <span class="mu" style="font-size:11px">Day ${Math.floor(n.t/24)+1}</span></div>`).join('')}</div>
+ <div class="card"><h3>Achievements</h3>${ACH.map(([id,n,d])=>`<div class="ach ${S.ach[id]?'ok':''}"><span style="font-size:22px">${S.ach[id]?'🏆':'🔒'}</span><div><b>${n}</b><div class="mu" style="font-size:12px">${d}</div></div></div>`).join('')}</div></div></div>`}
+const VIEWS={wallet:vWallet,invest:vInvest,mining:vMining,sandbox:vSandbox,activity:vActivity};
+function render(){chrome();$('#view').innerHTML=VIEWS[S.ui.tab]();CALC=miningCalc();hookCharts();live();$('#ticker').textContent=B('news')}
+
+/* ============ modal / forms ============ */
+function modal(html){const m=$('#modal');m.innerHTML=`<div class="mbox">${html}</div>`;m.classList.add('show')}
+function closeModal(){$('#modal').classList.remove('show');$('#modal').innerHTML=''}
+$('#modal').addEventListener('mousedown',e=>{if(e.target.id==='modal')closeModal()});
+function openForm(title,fields,onSave,onDelete,note){
+ modal(`<h3>${title}</h3>${note?`<p class="mu" style="margin-top:-6px">${note}</p>`:''}<div class="grid2">${fields.map(f=>{const id='f_'+f.k;
+  if(f.type==='checkbox')return`<label class="fld chk"><input type="checkbox" id="${id}" ${f.v?'checked':''}> ${f.l}</label>`;
+  if(f.type==='select')return`<label class="fld">${f.l}<select id="${id}">${f.opts.map(o=>`<option value="${esc(o[0])}" ${o[0]==f.v?'selected':''}>${esc(o[1])}</option>`).join('')}</select></label>`;
+  return`<label class="fld">${f.l}<input id="${id}" type="${f.type||'number'}" step="any" value="${esc(f.v)}"></label>`}).join('')}</div>
+  <div class="btns">${onDelete?'<button class="dng" id="fdel" style="margin-right:auto">Delete</button>':''}<button id="fcan">Cancel</button><button class="pri" id="fsave">Save</button></div>`);
+ $('#fcan').onclick=closeModal;if(onDelete)$('#fdel').onclick=()=>{onDelete();closeModal()};
+ $('#fsave').onclick=()=>{const v={};fields.forEach(f=>{const el=$('#f_'+f.k);if(f.type==='checkbox')v[f.k]=el.checked;else if(f.type==='text'||f.type==='color'||f.type==='select')v[f.k]=el.value;else{const n=parseFloat(el.value);v[f.k]=isNaN(n)?f.v:n}});onSave(v);closeModal();render()}}
+function qr(seed){let h=0;for(const c of seed)h=(h*31+c.charCodeAt(0))>>>0;const n=25,cell=6;let s='';const r=()=>(h=(h*1664525+1013904223)>>>0)/4294967296;
+ const fin=(x,y)=>(x<8&&y<8)||(x>n-9&&y<8)||(x<8&&y>n-9);
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++){let on;if(fin(x,y)){const lx=x<8?x:x-(n-8),ly=y<8?y:y-(n-8);on=!(lx===7||ly===7)&&(lx===0||ly===0||lx===6||ly===6||(lx>=2&&lx<=4&&ly>=2&&ly<=4))}else on=r()>.5;if(on)s+=`<rect x="${x*cell}" y="${y*cell}" width="${cell}" height="${cell}"/>`}
+ return`<svg viewBox="0 0 ${n*cell} ${n*cell}" fill="#000">${s}</svg>`}
+
+/* ============ trading ============ */
+function trade(id,mode){
+ const a=asset(id);if(!a)return;let m=mode;
+ const draw=()=>{modal(`<div class="row">${ico(a)}<div class="sp"><h3 style="margin:0">${esc(a.name)}</h3><span class="num" data-b="p|${a.id}"></span></div></div><div class="tabs" style="margin-top:12px"><button class="${m==='buy'?'on':''}" id="tb">Buy</button><button class="${m==='sell'?'on':''}" id="ts">Sell</button></div>
+ <div class="grid2"><label class="fld">Amount (USD)<input id="tu" type="number" step="any" min="0"></label><label class="fld">Amount (${esc(a.sym)})<input id="tq" type="number" step="any" min="0"></label></div>
+ <div class="btns" style="justify-content:flex-start;margin-top:8px">${[25,50,75,100].map(p=>`<button class="sm" data-p="${p}">${p}%</button>`).join('')}<span class="sp"></span><span class="mu">${m==='buy'?'Cash: '+usd(S.cash):'Held: '+qty(a.hold)+' '+a.sym}</span></div>
+ <div class="mu" id="tsum" style="margin-top:10px;min-height:20px"></div><div class="btns"><button id="tc">Cancel</button><button class="pri" id="tgo">${m==='buy'?'Buy':'Sell'} ${esc(a.sym)}</button></div>`);
+  const U=$('#tu'),Q=$('#tq'),sum=()=>{const u=+U.value||0;const f=u*S.fee;$('#tsum').textContent=m==='buy'?`Fee ${usd(f)} · you receive ${qty((u-f)/a.price)} ${a.sym}`:`Fee ${usd(f)} · you receive ${usd(u-f)} cash`};
+  U.oninput=()=>{Q.value=U.value?+(U.value/a.price).toPrecision(8):'';sum()};Q.oninput=()=>{U.value=Q.value?+(Q.value*a.price).toFixed(2):'';sum()};
+  $$('[data-p]',$('#modal')).forEach(bt=>bt.onclick=()=>{const p=+bt.dataset.p/100;if(m==='buy'){U.value=(S.cash*p).toFixed(2);U.oninput()}else{Q.value=+(a.hold*p).toPrecision(10);Q.oninput()}});
+  $('#tb').onclick=()=>{m='buy';draw()};$('#ts').onclick=()=>{m='sell';draw()};$('#tc').onclick=closeModal;sum();live();
+  $('#tgo').onclick=()=>{const u=+U.value,q=+Q.value;if(!(u>0)){toast('Enter an amount');return}const f=u*S.fee;
+   if(m==='buy'){if(u>S.cash+1e-6){toast('Not enough cash',-1);return}S.cash-=u;const got=(u-f)/a.price;a.hold+=got;a.cost+=u-f;addTx('buy','Bought '+a.sym,`@ ${usd(a.price)} · fee ${usd(f)}`,got,a.sym,u);toast(`Bought ${qty(got)} ${a.sym}`,1)}
+   else{if(q>a.hold+1e-9){toast('Not enough '+a.sym,-1);return}const cp=a.hold>0?a.cost*q/a.hold:0;a.cost-=cp;a.hold-=q;if(a.hold<1e-12){a.hold=0;a.cost=0}const pr=u-f;S.cash+=pr;S.stats.realized+=pr-cp;addTx('sell','Sold '+a.sym,`@ ${usd(a.price)} · fee ${usd(f)}`,q,a.sym,pr);toast(`Sold ${qty(q)} ${a.sym} for ${usd(pr)}`,1)}
+   closeModal();save();render()}};
+ draw()}
+function assetOpts(sel,usdToo=true){return(usdToo?[`<option value="USD" ${sel==='USD'?'selected':''}>USD — Cash</option>`]:[]).concat(S.assets.map(a=>`<option value="${a.id}" ${sel===a.id?'selected':''}>${a.sym} — ${esc(a.name)}</option>`)).join('')}
+function sendModal(){modal(`<h3>Send</h3><div class="grid2"><label class="fld">Asset<select id="sa">${assetOpts('USD')}</select></label><label class="fld">Amount<input id="sn" type="number" step="any"></label></div>
+ <label class="fld" style="margin-top:10px">Recipient address<input id="sd" placeholder="0x…" value="0x${Array.from({length:40},()=>'0123456789abcdef'[Math.random()*16|0]).join('')}"></label>
+ <div class="mu" id="sb" style="margin-top:8px"></div><div class="btns"><button id="sc">Cancel</button><button class="pri" id="sg">Send</button></div>`);
+ const u=()=>$('#sb').textContent=`Balance: ${qty(bal($('#sa').value))} · network fee $0.75`;$('#sa').onchange=u;u();$('#sc').onclick=closeModal;
+ $('#sg').onclick=()=>{const id=$('#sa').value,n=+$('#sn').value,to=$('#sd').value.trim();if(!(n>0)||to.length<10){toast('Check amount and address',-1);return}if(n>bal(id)){toast('Insufficient balance',-1);return}
+  if(id==='USD')S.cash-=n;else{const a=asset(id);a.cost-=a.hold>0?a.cost*n/a.hold:0;a.hold-=n}S.cash-=.75;addTx('send','Sent '+id,'To '+to.slice(0,8)+'…'+to.slice(-6),n,id,n*px(id));toast('Sent '+qty(n)+' '+id,1);closeModal();save();render()}}
+function receiveModal(){modal(`<h3>Receive</h3><div class="qr">${qr(S.addr)}</div><div class="addr">${esc(S.addr)}</div><div class="btns" style="justify-content:center"><button id="rc">Copy address</button></div>
+ <div class="sec" style="margin-top:14px">Simulate incoming deposit</div><div class="grid2"><label class="fld">Asset<select id="ra">${assetOpts('USD')}</select></label><label class="fld">Amount<input id="rn" type="number" step="any" value="1000"></label></div>
+ <div class="btns"><button id="rx">Close</button><button class="pri" id="rg">Receive</button></div>`);
+ $('#rc').onclick=()=>{try{navigator.clipboard.writeText(S.addr).then(()=>toast('Address copied'),()=>toast('Copy blocked — select the text'))}catch(e){toast('Copy blocked — select the text')}};$('#rx').onclick=closeModal;
+ $('#rg').onclick=()=>{const id=$('#ra').value,n=+$('#rn').value;if(!(n>0))return;if(id==='USD')S.cash+=n;else{const a=asset(id);a.hold+=n;a.cost+=n*a.price}addTx('receive','Received '+id,'From 0x'+Math.random().toString(16).slice(2,10)+'…',n,id,n*px(id));toast('Received '+qty(n)+' '+id,1);closeModal();save();render()}}
+function swapModal(){modal(`<h3>Swap</h3><div class="grid2"><label class="fld">From<select id="wf">${assetOpts('USD')}</select></label><label class="fld">To<select id="wt">${assetOpts('BTC')}</select></label></div>
+ <label class="fld" style="margin-top:10px">Amount to swap<input id="wn2" type="number" step="any"></label><div class="mu" id="wi" style="margin-top:8px"></div><div class="btns"><button id="wc">Cancel</button><button class="pri" id="wg">Swap</button></div>`);
+ const info=()=>{const f=$('#wf').value,t=$('#wt').value,n=+$('#wn2').value||0;const out=n*px(f)*(1-S.fee)/px(t);$('#wi').textContent=`Balance ${qty(bal(f))} ${f} · you get ≈ ${qty(out)} ${t} (fee ${(S.fee*100).toFixed(2)}%)`};
+ ['wf','wt','wn2'].forEach(i=>$('#'+i).oninput=info);info();$('#wc').onclick=closeModal;
+ $('#wg').onclick=()=>{const f=$('#wf').value,t=$('#wt').value,n=+$('#wn2').value;if(f===t||!(n>0)){toast('Pick two different assets and an amount',-1);return}if(n>bal(f)){toast('Insufficient balance',-1);return}
+  const v=n*px(f),out=v*(1-S.fee)/px(t);if(f==='USD')S.cash-=n;else{const a=asset(f);a.cost-=a.hold>0?a.cost*n/a.hold:0;a.hold-=n}
+  if(t==='USD')S.cash+=out;else{const a=asset(t);a.hold+=out;a.cost+=v*(1-S.fee)}addTx('swap',`Swapped ${f} → ${t}`,`${qty(n)} ${f}`,out,t,v);toast(`Swapped for ${qty(out)} ${t}`,1);closeModal();save();render()}}
+function assetForm(a){const isNew=!a;a=a||{sym:'NEW',name:'New Coin',type:'crypto',price:10,vol:.02,drift:0,apy:0,color:'#'+Math.floor(Math.random()*0xffffff).toString(16).padStart(6,'0'),hold:0,beta:1};
+ openForm(isNew?'New asset':'Edit '+a.sym,[{k:'name',l:'Name',type:'text',v:a.name},{k:'sym',l:'Symbol',type:'text',v:a.sym},{k:'type',l:'Type',type:'select',v:a.type,opts:Object.entries(TYPES).map(([k,v])=>[k,v.l])},{k:'color',l:'Color',type:'color',v:a.color},
+  {k:'price',l:'Price (USD)',v:a.price},{k:'hold',l:'Holdings',v:a.hold},{k:'vol',l:'Volatility / hr (0.01 = 1%)',v:a.vol},{k:'drift',l:'Trend / hr (0.001 = 0.1%)',v:a.drift},{k:'beta',l:'Market-mood sensitivity',v:a.beta},{k:'apy',l:'Staking APY (0.05 = 5%)',v:a.apy},
+  {k:'aAbove',l:'Alert above price (0 = off)',v:a.aAbove||0},{k:'aBelow',l:'Alert below price (0 = off)',v:a.aBelow||0}],
+  v=>{S.ach.touched=1;if(isNew){const n=mkAsset({...v,sym:(v.sym||'NEW').toUpperCase().slice(0,6)});if(asset(n.id)){toast('Symbol already exists',-1);return}S.assets.push(n);S.ui.sel=n.id}
+   else{const pc=v.price!==a.price;Object.assign(a,v,{sym:a.sym,aAbove:v.aAbove||null,aBelow:v.aBelow||null});if(pc){a.price=Math.max(1e-6,v.price);a.hist[a.hist.length-1]=a.price}if(v.hold!==undefined)a.cost=Math.min(a.cost,Math.max(a.cost,0))||a.hold*a.price;if(a.hold===0)a.cost=0}},
+  isNew||S.assets.length<2?null:()=>{S.assets=S.assets.filter(x=>x!==a);if(S.m.coin===a.id)S.m.coin=(S.assets.find(x=>x.type==='crypto')||S.assets[0]).id;S.ui.sel=S.assets[0].id;render()})}
+function minerForm(i){const isNew=i==null;const m=isNew?{name:'Custom Rig',tier:'Custom',cost:5000,hash:50,power:1500,col:'#7c5cff',count:0,cond:100}:S.miners[i];
+ openForm(isNew?'New miner':'Edit '+m.name,[{k:'name',l:'Name',type:'text',v:m.name},{k:'tier',l:'Tier label',type:'text',v:m.tier},{k:'cost',l:'Price (USD)',v:m.cost},{k:'hash',l:'Hashrate (TH/s)',v:m.hash},{k:'power',l:'Power (W)',v:m.power},{k:'col',l:'Color',type:'color',v:m.col},{k:'count',l:'Owned',v:m.count},{k:'cond',l:'Condition %',v:m.cond}],
+  v=>{v.count=Math.max(0,Math.floor(v.count));v.cond=clamp(v.cond,0,100);if(isNew)S.miners.push({id:'m'+Date.now(),oc:100,act:v.count,...v});else{const was=m.count;Object.assign(m,v);if(v.count>was)m.act+=v.count-was;m.act=Math.min(m.act,m.count)}},
+  isNew?null:()=>{S.miners.splice(i,1);render()})}
+function mineForm(){const M=S.m;openForm('Mining economy',[{k:'elecBase',l:'Base power price ($/kWh)',v:M.elecBase},{k:'elecVol',l:'Power price volatility',v:M.elecVol},{k:'diff',l:'Network difficulty',v:M.diff},{k:'diffDrift',l:'Difficulty drift / hr',v:M.diffDrift},{k:'revMult',l:'Reward multiplier',v:M.revMult},{k:'baseRev',l:'Base reward ($ per TH/hr at ref. price)',v:M.baseRev},
+  {k:'maintRate',l:'Upkeep rate (fraction of price / hr)',v:M.maintRate},{k:'maintVol',l:'Upkeep volatility',v:M.maintVol},{k:'hosting',l:'Hosting fee ($/hr)',v:M.hosting},{k:'pue',l:'Cooling overhead (PUE)',v:M.pue},
+  {k:'cool',l:'Cooling level',v:M.up.cool},{k:'solar',l:'Solar level',v:M.up.solar},{k:'fw',l:'Firmware level',v:M.up.fw}],
+  v=>{const{cool,solar,fw,...r}=v;Object.assign(M,r);M.up={cool:Math.max(0,cool|0),solar:Math.max(0,solar|0),fw:Math.max(0,fw|0)}},null,'Change anything — the world will obey.')}
+
+/* ============ actions ============ */
+const ACT={
+ tab:d=>{S.ui.tab=d.k;render();scrollTo(0,0)},
+ speed:d=>{if(+d.v===0)S.paused=!S.paused;else{S.paused=false;S.speed=+d.v}chrome();live()},
+ rng:d=>{S.ui.rng[d.k]=+d.v;render()},
+ selAsset:d=>{S.ui.sel=d.id;render()},
+ goAsset:d=>{S.ui.sel=d.id;S.ui.tab='invest';render()},
+ trade:d=>trade(d.id,d.mode),
+ bump:d=>{const a=asset(d.id);S.ach.touched=1;a.price=Math.max(1e-6,a.price*(1+ +d.p));a.hist[a.hist.length-1]=a.price;a.imp+=+d.p*.01;toast(`${a.sym} ${+d.p>0?'pumped':'dumped'} to ${usd(a.price)}`,+d.p);live()},
+ setpx:d=>{const v=parseFloat($('#setpx').value);if(!(v>0))return;const a=asset(d.id);S.ach.touched=1;a.price=v;a.hist[a.hist.length-1]=v;$('#setpx').value='';live()},
+ freeze:d=>{const a=asset(d.id);a.frozen=!a.frozen;render()},
+ pin:d=>{const a=asset(d.id);openForm('Pin '+a.sym,[{k:'t',l:'Price it should gravitate toward',v:+a.price.toPrecision(5)}],v=>{a.target=v.t>0?v.t:null;S.ach.touched=1})},
+ unpin:d=>{asset(d.id).target=null;render()},
+ editAsset:d=>assetForm(asset(d.id)),addAsset:()=>assetForm(null),
+ buyMiner:d=>{const m=S.miners[+d.i];let n=d.n==='max'?Math.floor(S.cash/m.cost):+d.n;if(n<1||S.cash<m.cost*n){toast('Not enough cash',-1);return}
+  S.cash-=m.cost*n;if(m.count===0)m.cond=100;else m.cond=(m.cond*m.count+100*n)/(m.count+n);m.count+=n;m.act+=n;addTx('buy',`Bought ${n}× ${m.name}`,'Mining hardware',n,'×',m.cost*n);toast(`Bought ${n}× ${m.name}`,1);render()},
+ sellMiner:d=>{const m=S.miners[+d.i];if(m.count<1)return;const v=m.cost*.6*(.4+.6*m.cond/100);m.count--;m.act=Math.min(m.act,m.count);S.cash+=v;addTx('sell','Sold '+m.name,'Hardware resale',1,'×',v);toast(`Sold for ${usd(v)}`);render()},
+ actMiner:d=>{const m=S.miners[+d.i];m.act=clamp(Math.min(m.act,m.count)+ +d.d,0,m.count);render()},
+ repair:d=>{repairOne(S.miners[+d.i]);render()},
+ repairAll:()=>{S.miners.forEach(repairOne);render()},
+ editMiner:d=>minerForm(+d.i),addMiner:()=>minerForm(null),mineSettings:mineForm,
+ upgrade:d=>{const T={cool:[2000,2,5],solar:[5000,1.8,8],fw:[3000,2,10]}[d.k],lv=S.m.up[d.k],c=Math.round(T[0]*Math.pow(T[1],lv));if(lv>=T[2])return;if(S.cash<c){toast('Not enough cash',-1);return}S.cash-=c;S.m.up[d.k]++;addTx('buy','Facility upgrade',d.k,1,'×',c);toast('Upgraded!',1);render()},
+ send:sendModal,receive:receiveModal,swap:swapModal,
+ addfunds:()=>openForm('Add funds',[{k:'n',l:'Amount (USD)',v:10000}],v=>{if(v.n>0){S.cash+=v.n;addTx('deposit','Bank deposit','ACH transfer',v.n,'USD',v.n);toast('Added '+usd(v.n),1)}}),
+ setCash:()=>{const v=parseFloat($('#cashIn').value);if(isFinite(v)){S.cash=v;toast('Cash set to '+usd(v));live()}},
+ evt:d=>runEvent(d.k),
+ customNews:()=>{const p=parseFloat($('#np').value)/100||0,h=$('#nh').value||'Breaking news';shock($('#nt').value,p,p*.1);news(h,p);S.ach.touched=1;toast('📰 '+h,p)},
+ saveProfile:()=>{S.name=$('#wn').value||'Wallet';S.addr=$('#wa').value||S.addr;render();toast('Saved')},
+ clearTx:()=>{S.tx=[];render()},
+ export:()=>{modal(`<h3>Export save</h3><textarea id="ex" rows="10" readonly style="font-family:monospace;font-size:11px">${esc(JSON.stringify(S))}</textarea><div class="btns"><button id="exc">Copy</button><button class="pri" id="exx">Close</button></div>`);$('#exx').onclick=closeModal;$('#ex').onfocus=e=>e.target.select();$('#exc').onclick=()=>{$('#ex').select();try{navigator.clipboard.writeText($('#ex').value);toast('Copied')}catch(e){toast('Press Ctrl+C')}}},
+ import:()=>{modal(`<h3>Import save</h3><textarea id="im" rows="10" placeholder="Paste exported JSON" style="font-family:monospace;font-size:11px"></textarea><div class="btns"><button id="imc">Cancel</button><button class="pri" id="img">Load</button></div>`);$('#imc').onclick=closeModal;$('#img').onclick=()=>{try{const o=JSON.parse($('#im').value);if(o.v!==1||!o.assets)throw 0;S=o;closeModal();render();toast('Loaded',1)}catch(e){toast('Invalid save',-1)}}},
+ reset:()=>{modal(`<h3>Reset everything?</h3><p class="mu">This wipes your wallet, miners and prices and starts fresh.</p><div class="btns"><button id="rn1">Cancel</button><button class="dng" id="rn2">Reset</button></div>`);$('#rn1').onclick=closeModal;$('#rn2').onclick=()=>{S=defaultState();save();closeModal();render()}}
+};
+function repairOne(m){if(m.count<1||m.cond>=100)return;const c=m.count*m.cost*.08*(100-m.cond)/100*S.m.maintN;if(S.cash<c){toast(`Repair costs ${usd(c)}`,-1);return}S.cash-=c;m.cond=100;toast(`Repaired ${m.name} for ${usd(c)}`)}
+document.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(!t||t.disabled)return;const f=ACT[t.dataset.a];if(f)f(t.dataset)});
+document.addEventListener('input',e=>{const t=e.target,i=t.dataset.i;if(!i||t.type==='checkbox')return;const v=t.type==='range'?+t.value:t.value;
+ switch(i){
+  case'sent':S.sentiment=v/10000;S.ach.touched=1;break;
+  case'vol':S.volMult=v;$('#vl').textContent=v.toFixed(1)+'×';break;
+  case'drift':{const a=asset(t.dataset.id);a.drift=v/1e4;const l=$('#dl');l.textContent=(a.drift*100).toFixed(2)+'%';l.className=a.drift>=0?'up':'dn';break}
+  case'avol':{const a=asset(t.dataset.id);a.vol=v/1e4;$('#xl').textContent=(a.vol*100).toFixed(2)+'%';break}
+  case'oc':S.miners[+t.dataset.idx].oc=v;$('#ocl'+t.dataset.idx).textContent=v+'%';break;
+  case'speed':if(+v>=0)S.speed=+v;chrome();break;
+  case'fee':S.fee=clamp(+v/100||0,0,.5);break;
+  case'evr':S.eventRate=v;break;
+ }CALC=miningCalc();live()});
+document.addEventListener('change',e=>{const t=e.target;if(t.dataset.i==='coin'){S.m.coin=t.value;render()}if(t.dataset.i==='autoOff'){S.m.autoOff=t.checked;CALC=miningCalc();live()}});
+
+/* ============ main loop ============ */
+let last=performance.now(),acc=0;
+setInterval(()=>{const now=performance.now(),dt=Math.min(now-last,1000);last=now;if(S.paused)return;acc+=dt*S.speed;let n=0;while(acc>=1000&&n<300){step();acc-=1000;n++}
+ if(n){live();$('#ticker').textContent=B('news');if(S.ui.tab==='activity'&&n&&S.t%3===0)render()}},100);
+window.addEventListener('resize',()=>{paintCharts()});
+window.addEventListener('beforeunload',save);
+if(!S.ui.rng)S.ui.rng={};
+CALC=miningCalc();render();checkAch();
+</script>
+</body>
+</html>
