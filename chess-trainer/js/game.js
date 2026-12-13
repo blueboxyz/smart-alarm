@@ -79,7 +79,7 @@ export async function mountGame(root, setup) {
   const strip = (color, top) => {
     const isBot = color === botColor;
     const name = isBot ? bot.name : 'You';
-    return `<div class="who">${isBot ? '' : ''}<b>${esc(name)}</b><span class="cap" data-cap="${color}"></span></div><div class="clock" data-clock="${color}" ${tc ? '' : 'hidden'}>${tc ? fmtTime(clocks[color]) : ''}</div>`;
+    return `<div class="who">${isBot ? `<span class="stav">${bot.special ? mascot('smug', 30) : avatar(bot, 30)}</span>` : ''}<b>${esc(name)}</b><span class="cap" data-cap="${color}"></span></div><div class="clock" data-clock="${color}" ${tc ? '' : 'hidden'}>${tc ? fmtTime(clocks[color]) : ''}</div>`;
   };
   $('#topStrip', root).innerHTML = strip(botColor);
   $('#botStrip', root).innerHTML = strip(userColor);

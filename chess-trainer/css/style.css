@@ -171,9 +171,31 @@ nav a.on { box-shadow: inset 0 -2px 0 var(--accent); } .gear { background: none;
 .rating-n { background: linear-gradient(180deg, #fff, #cfc6b8); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .rating-n .q { -webkit-text-fill-color: var(--accent); }
 
-/* mobile review: keep the board, controls and coach message pinned so stepping never needs scrolling */
+
+/* ---- mobile: everything important fits on one screen ---- */
+.stav { display: inline-flex; } .stav svg { width: 30px; height: 30px; }
 @media (max-width: 860px) {
-  .review-layout .board-col { position: sticky; top: 50px; z-index: 5; background: var(--bg); padding-bottom: 6px; }
-  .review-side { overflow-anchor: none; }
-  .moves, .review-moves { overscroll-behavior: contain; }
+  .page, .page.wide { padding: 6px 8px 40px; }
+  .top { padding: 6px 10px; } .brand span:last-child { display: none; } nav a { padding: 6px 8px; font-size: 14px; }
+  .game-layout, .review-layout { gap: 8px; } .board-col { max-width: 100%; }
+  .board-wrap { padding: 0; } .board { box-shadow: 0 8px 24px rgba(0,0,0,.5), 0 0 0 3px #2a2623; border-radius: 6px; }
+  .strip { min-height: 34px; padding: 4px 2px; } .clock { font-size: 16px; min-width: 64px; padding: 2px 8px; }
+  .who { gap: 8px; font-size: 14px; }
+  .side.panel { padding: 8px; gap: 6px; border-radius: 12px; }
+  .opp-head { display: none; }
+  .coach { gap: 8px; } .coach-face svg, .coach-face .avatar { width: 40px; height: 40px; } .coach.big .coach-face svg { width: 46px; height: 46px; }
+  .bubble, .bubble.big { font-size: 14px; padding: 7px 11px; }
+  .game-layout .side > .row { order: 3; gap: 6px; } .game-layout .side .btn { padding: 6px 10px; font-size: 13px; }
+  .game-layout .moves { order: 4; max-height: 84px; font-size: 13px; }
+  .game-layout .coach.live { order: 2; border-top: 0; padding-top: 0; } .game-layout .side > .coach:first-of-type { order: 1; }
+  /* review: coach first, then buttons, then graph; summary and lists below */
+  .review-side { padding: 8px; }
+  .review-side .coach.big { order: 1; } .review-side #rbtns { order: 2; } .review-side .graph { order: 3; height: 56px; } .review-side .sum { order: 4; } .review-side .review-moves { order: 5; max-height: 120px; } .review-side .crit { order: 6; }
+  .nav { margin-top: 6px; } .nav .btn { min-width: 0; flex: 1; padding: 7px 0; }
+  .evalbar { width: 12px; } .evalbar span { display: none; }
+  .acc-n { font-size: 26px; } .acc { padding: 6px; } .acc-row { margin: 8px 0; }
+  .hero { gap: 8px; } .hero-mascot svg { width: 70px; height: 70px; }
+  .grid3 { grid-template-columns: 1fr 1fr 1fr; gap: 8px; } .grid3 .card { padding: 10px; } .grid3 .rating-n { font-size: 28px; } .grid3 .card-h { font-size: 10px; }
+  .modal { padding: 20px 18px; min-width: 0; width: 92vw; }
+  .puz-top .big { font-size: 18px; }
 }

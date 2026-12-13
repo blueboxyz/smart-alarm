@@ -120,11 +120,20 @@ export function buildAnalysis(game, positions, depth) {
     if (cls === 'excellent' && loss < 1) cls = 'excellent';
 
     const prev = moves[i - 1];
-    const sacrifice = afterReply <= before - 2 && afterMove <= before - 0; // gave up material that is not regained within the reply
-    if (cls === 'best' || cls === 'excellent') {
-      if (sacrifice && loss <= 2 && wAfter >= 45 && wBest <= 88 && !mv.captured) cls = 'brilliant';
-      else if (sacrifice && loss <= 2 && wAfter >= 45 && wBest <= 88 && mv.captured && VAL[mv.piece] > VAL[mv.captured] + 1 && afterReply <= before - 2) cls = 'brilliant';
-      else if (played === best.u && wSecond != null && wBest - wSecond >= 18 && wBest <= 94 && wBest >= 25 && !(prev && prev.cls === 'great')) cls = 'great';
+    // --- Brilliant: a sound move that gives up real material (judged along the engine line, 5 plies) ---
+    const lineForPlayed = played === best.u ? best.pv : (second && played === second.u ? second.pv : [played, ...(positions[i + 1]?.lines?.[0]?.pv || [])]);
+    const sacNet = (() => {
+      const k = lineForPlayed.length >= 5 ? 5 : lineForPlayed.length >= 3 ? 3 : 0;
+      if (!k) return 0;
+      const t = new Chess(fens[i]);
+      try { for (let j = 0; j < k; j++) t.move(uciObj(lineForPlayed[j])); } catch { return 0; }
+      return before - (mat(t, mover) - mat(t, opp));
+    })();
+    const isRecapture = !!(mv.captured && i > 0 && ucis[i - 1].slice(2, 4) === played.slice(2, 4));
+    const mateSoon = best.m != null && Math.abs(best.m) <= 1;
+    if ((cls === 'best' || cls === 'excellent') && legalCount > 1) {
+      if (sacNet >= 2 && loss <= 2 && wAfter >= 45 && wBest <= (sacNet >= 8 ? 100 : 90) && !isRecapture && !mateSoon) cls = 'brilliant';
+      else if (played === best.u && wSecond != null && wBest - wSecond >= 16 && wBest <= 88 && wBest >= 10 && !isRecapture && !mateSoon) cls = 'great';
     }
     if ((cls === 'mistake' || cls === 'blunder' || cls === 'inaccuracy') && prev && BAD.has(prev.cls) && prev.loss >= 10 && cpBest >= 150 && loss >= 8) cls = 'miss';
 
