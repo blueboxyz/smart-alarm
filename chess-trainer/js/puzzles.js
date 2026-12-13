@@ -7,6 +7,7 @@ import { sfx, moveSound } from './sound.js';
 import { applyResult } from './rating.js';
 import { AREAS } from './training.js';
 import { isFlawed } from './analysis.js';
+import { explainLine, hintFor } from './explain.js';
 
 let BANK = null;
 export async function bank() { if (!BANK) BANK = await (await fetch('data/puzzles.json')).json(); return BANK; }
@@ -99,7 +100,8 @@ export class Runner {
     if (this.done) return;
     this.hinted++;
     const u = this.puz.moves[this.step];
-    if (this.hinted === 1) this.ctl.board.setMark('hint', [u.slice(0, 2)]);
+    if (this.hinted === 1) { this.onProgress?.({ type: 'hint', text: hintFor(this.puz.themes) }); return; }
+    if (this.hinted === 2) this.ctl.board.setMark('hint', [u.slice(0, 2)]);
     else this.ctl.board.setArrows([{ from: u.slice(0, 2), to: u.slice(2, 4), color: '#7fb069' }]);
   }
   reveal() {
@@ -152,12 +154,13 @@ export async function mountPuzzles(root, params) {
       if (ev.type === 'start') say('think', `${ev.side === 'w' ? 'White' : 'Black'} to move. Find the best move.`);
       if (ev.type === 'wrong') say('sad', `${esc(ev.san)} is not it. Look for a check, capture or threat, then try again.`);
       if (ev.type === 'good') say('happy', 'Yes! Keep going…');
+      if (ev.type === 'hint') say('wink', 'Hint: ' + esc(ev.text) + ' <span class="muted small">(tap Hint again to see the piece)</span>');
       if (ev.type === 'continue') say('think', 'Your move again.');
       if (ev.type === 'solved') {
         const p = current;
         const tags = (p.themes || []).filter(t => THEME_LABEL[t]).map(t => `<span class="chip">${THEME_LABEL[t]}</span>`).join('');
         say(ev.clean ? 'cool' : 'happy', ev.clean ? 'Solved! Clean.' : 'Solved. This one will come back for review.');
-        $('#pmeta', root).innerHTML = (p.note ? esc(p.note) + ' ' : '') + tags;
+        $('#pmeta', root).innerHTML = (p.note ? esc(p.note) + ' ' : '') + tags + whyBlock(p);
         $('#pnext', root).hidden = false;
       }
     },
@@ -181,6 +184,13 @@ export async function mountPuzzles(root, params) {
       st.puzzle.seen[p.id] = Date.now(); save(); refresh();
     },
   });
+  const whyBlock = p => {
+    try {
+      const steps = explainLine(p.fen, p.moves, p.themes || []);
+      if (!steps.length) return '';
+      return `<div class="why"><b>Why it works</b>${steps.map((st, i) => `<div class="why-step"><b>${esc(st.san)}</b> ${esc(st.reason)}${st.reply ? ` <span class="muted">Then ${esc(st.reply)}.</span>` : ''}</div>`).join('')}</div>`;
+    } catch (e) { return ''; }
+  };
   const pickBank = () => {
     const pool = data.filter(p => (theme === 'all' || p.themes.includes(theme)) && !st.puzzle.srs[p.id]);
     const recent = p => (Date.now() - (st.puzzle.seen[p.id] || 0)) < 3 * dayMs;
@@ -212,6 +222,7 @@ export async function mountPuzzles(root, params) {
     const u = runner.reveal();
     const san = (() => { try { return new Chess(runner.game.fen()).move(uciObj(u)).san; } catch { return u; } })();
     say('think', `The move was <b>${esc(san)}</b>. It will come back later so it sticks.`);
+    $('#pmeta', root).innerHTML = whyBlock(current);
     $('#pnext', root).hidden = false;
     if (!resolved) { resolved = true; st.puzzle.streak = 0; st.puzzle.failed++; st.puzzle.srs[current.id] = Object.assign(st.puzzle.srs[current.id] || { id: current.id, kind: current.kind || 'bank' }, { box: 0, due: Date.now() + DAYS[0] * dayMs, ...(current.kind === 'own' ? current : {}) }); save(); refresh(); }
   };

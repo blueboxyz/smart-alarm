@@ -7,6 +7,8 @@ import { mascot, avatar } from './mascot.js';
 import { load, save } from './store.js';
 import { addMistakePuzzles } from './puzzles.js';
 import { sfx, moveSound } from './sound.js';
+import { explainMove, explainSan } from './explain.js';
+import { MATE_CP } from './engine.js';
 
 const uciObj = u => ({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
 const ORDER = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'inaccuracy', 'mistake', 'miss', 'blunder'];
@@ -120,7 +122,7 @@ export async function mountReview(root, id) {
       const mood = last.cls === 'brilliant' ? 'cool' : isFlawed(last.cls) ? (last.cls === 'blunder' ? 'shock' : 'think') : 'happy';
       face.innerHTML = mascot(mood, 64);
       const who = mine ? '' : `<span class="muted small">${esc(opp.name)} played. </span>`;
-      msg.innerHTML = `${who}<span class="tag" style="background:${CLASSES[last.cls].color}">${CLASSES[last.cls].label}</span> ${esc(last.text)}`;
+      msg.innerHTML = `${who}<span class="tag" style="background:${CLASSES[last.cls].color}">${CLASSES[last.cls].label}</span> ${esc(last.text)}${whyHTML(idx - 1, last)}`;
       if (isFlawed(last.cls)) {
         btns.innerHTML = `<button class="btn" id="bBest">${showBest ? 'Hide' : 'Show'} best move</button>${mine ? '<button class="btn primary" id="bRetry">Try it again</button>' : ''}`;
         $('#bBest', root).onclick = () => { showBest = !showBest; go(idx); };
@@ -129,6 +131,27 @@ export async function mountReview(root, id) {
     }
     if (last && last.cls === 'brilliant') sfx.brilliant(); else if (last && last.cls === 'great') sfx.great(); else if (last && last.cls === 'blunder') sfx.blunder(); else if (last && ['mistake', 'miss'].includes(last.cls)) sfx.bad(); else if (last) moveSound(sans[idx - 1]);
   }
+  const evalTxt = cp => Math.abs(cp) >= MATE_CP - 30 ? (cp > 0 ? 'a forced win' : 'a forced loss') : (cp / 100 > 0 ? '+' : '') + (cp / 100).toFixed(1);
+  function mateLen(m) { return m.cpBest >= MATE_CP - 30 ? MATE_CP - m.cpBest : 0; }
+  function whyHTML(i, m, forceBest = false) {
+    try {
+      if (m.cls === 'book' || m.cls === 'forced') return '';
+      const flawed = isFlawed(m.cls);
+      if (flawed || forceBest) {
+        const ex = explainMove(fens[i], m.best, { mate: mateLen(m) });
+        let html = '';
+        if (flawed && m.replySan) {
+          const r = explainSan(fens[i + 1], m.replySan);
+          if (r.top >= 40 && r.reasons[0]) html += `<div class="why bad"><b>What goes wrong:</b> ${esc(m.replySan)} is now strong. ${esc(r.reasons[0])}</div>`;
+        }
+        if (ex.reasons.length && !ex.generic) html += `<div class="why bad"><b>Why ${esc(m.bestSan)} is better:</b> ${ex.reasons.map(esc).join(' ')}</div>`;
+        else html += `<div class="why bad"><b>Why ${esc(m.bestSan)} is better:</b> it keeps a better position (${evalTxt(m.cpBest)} instead of ${evalTxt(m.cpAfter)}). The difference is positional: piece activity, king safety or pawn structure. Try the idea, then compare the two positions.</div>`;
+        return html;
+      }
+      const ex = explainMove(fens[i], ucis[i], { mate: mateLen(m) });
+      return ex.reasons.length && !ex.generic ? `<div class="why"><b>Why it works:</b> ${ex.reasons.map(esc).join(' ')}</div>` : '';
+    } catch (e) { return ''; }
+  }
   function startRetry() {
     const last = A.moves[idx - 1];
     view.load(fens[idx - 1]); ctl.sync(true); ctl.board.setBadges({}); ctl.board.setArrows([]);
@@ -136,7 +159,7 @@ export async function mountReview(root, id) {
     $('#rface', root).innerHTML = mascot('think', 64);
     $('#rmsg', root).innerHTML = `Find a better move than <b>${esc(sans[idx - 1])}</b>.`;
     $('#rbtns', root).innerHTML = `<button class="btn" id="bShow">Show answer</button><button class="btn ghost" id="bCancel">Back</button>`;
-    $('#bShow', root).onclick = () => { ctl.board.setArrows([{ from: last.best.slice(0, 2), to: last.best.slice(2, 4), color: '#7fb069' }]); $('#rmsg', root).innerHTML = `Best was <b>${esc(last.bestSan)}</b>.`; };
+    $('#bShow', root).onclick = () => { ctl.board.setArrows([{ from: last.best.slice(0, 2), to: last.best.slice(2, 4), color: '#7fb069' }]); $('#rmsg', root).innerHTML = `Best was <b>${esc(last.bestSan)}</b>.${whyHTML(retry.i, last, true)}`; };
     $('#bCancel', root).onclick = () => go(idx);
   }
   function onRetryMove(f, t, p) {
@@ -147,7 +170,7 @@ export async function mountReview(root, id) {
     if (ok) {
       const m = view.move({ from: f, to: t, promotion: p }); ctl.sync(); sfx.good();
       $('#rface', root).innerHTML = mascot('cool', 64);
-      $('#rmsg', root).innerHTML = `<b>${esc(m.san)}</b> is right. That is the move to remember.`;
+      $('#rmsg', root).innerHTML = `<b>${esc(m.san)}</b> is right. That is the move to remember.${whyHTML(retry.i, last, true)}`;
       ctl.setSide(null); retry = null;
     } else {
       sfx.bad(); ctl.board.setBadges({ [t]: { text: '✗', color: '#d1403a' } }); setTimeout(() => ctl.board.setBadges({}), 900);

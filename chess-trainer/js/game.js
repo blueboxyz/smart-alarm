@@ -8,6 +8,7 @@ import { sfx, moveSound } from './sound.js';
 import { load, save } from './store.js';
 import { applyResult, isProvisional, titleFor } from './rating.js';
 import { CLASSES, isFlawed } from './analysis.js';
+import { explainMove } from './explain.js';
 
 const PIECE_ORDER = ['q', 'r', 'b', 'n', 'p'];
 const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9 };
@@ -198,10 +199,11 @@ export async function mountGame(root, setup) {
       const info = CLASSES[cls];
       ctl.board.setBadges({ [m.to]: { text: info.sym === '📖' ? '●' : info.sym, color: info.color, title: info.label } });
       const face = isFlawed(cls) ? (cls === 'blunder' ? 'shock' : 'think') : 'happy';
-      let text;
+      let text; let bestWhy = '';
+      if (isFlawed(cls)) { try { const r = explainMove(fenBefore, best.pv[0]).reasons[0]; if (r) bestWhy = ` <span class="muted">${esc(r)}</span>`; } catch { /* ignore */ } }
       if (cls === 'best') text = `<b>${esc(m.san)}</b> is the best move.`;
       else if (cls === 'excellent' || cls === 'good') text = `<b>${esc(m.san)}</b> is ${cls === 'good' ? 'fine' : 'excellent'}.`;
-      else text = `<b>${esc(m.san)}</b> is ${cls === 'blunder' ? 'a blunder' : cls === 'mistake' ? 'a mistake' : 'an inaccuracy'}. <b>${esc(bestSan)}</b> was better.` + (takebackAllowed && !over && cls !== 'inaccuracy' ? ' <a href="#" id="tb">Take it back?</a>' : '');
+      else text = `<b>${esc(m.san)}</b> is ${cls === 'blunder' ? 'a blunder' : cls === 'mistake' ? 'a mistake' : 'an inaccuracy'}. <b>${esc(bestSan)}</b> was better.${bestWhy}` + (takebackAllowed && !over && cls !== 'inaccuracy' ? ' <a href="#" id="tb">Take it back?</a>' : '');
       $('#coachbox .coach-face', root).innerHTML = mascot(face, 44);
       box.innerHTML = text;
       const tb = $('#tb', root); if (tb) tb.onclick = e => { e.preventDefault(); takeBack(); };
@@ -223,7 +225,8 @@ export async function mountGame(root, setup) {
     const u = a.lines[0].pv[0];
     ctl.board.setArrows([{ from: u.slice(0, 2), to: u.slice(2, 4), color: '#7fb069' }]);
     const san = new Chess(game.fen()).move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }).san;
-    box.innerHTML = `I like <b>${esc(san)}</b> here.`;
+    let why = ''; try { const r = explainMove(game.fen(), u).reasons[0]; if (r) why = ' ' + esc(r); } catch { /* ignore */ }
+    box.innerHTML = `I like <b>${esc(san)}</b> here.${why}`;
     $('#coachbox .coach-face', root).innerHTML = mascot('wink', 44);
     setTimeout(() => ctl.board.setArrows([]), 4000);
   });

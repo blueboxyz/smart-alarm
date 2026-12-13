@@ -14,7 +14,7 @@ import { sfx } from './sound.js';
 import { CLASSES } from './analysis.js';
 import { Chess } from '../vendor/chess.js';
 
-export const BUILD = '2026-12-13d';
+export const BUILD = '2026-12-13e';
 const app = $('#app');
 let cleanup = null, pendingSetup = null;
 const TCS = { '0': null, '5+0': { base: 300, inc: 0 }, '10+0': { base: 600, inc: 0 }, '15+10': { base: 900, inc: 10 }, '5+3': { base: 300, inc: 3 } };
