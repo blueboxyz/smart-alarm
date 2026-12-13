@@ -14,6 +14,7 @@ import { sfx } from './sound.js';
 import { CLASSES } from './analysis.js';
 import { Chess } from '../vendor/chess.js';
 
+export const BUILD = '2026-12-13c';
 const app = $('#app');
 let cleanup = null, pendingSetup = null;
 const TCS = { '0': null, '5+0': { base: 300, inc: 0 }, '10+0': { base: 600, inc: 0 }, '15+10': { base: 900, inc: 10 }, '5+3': { base: 300, inc: 3 } };
@@ -108,7 +109,7 @@ function viewHome() {
   <section class="card"><div class="card-h row between"><span>Recent games</span><a class="small" href="#/games">All games</a></div>
     ${recent.length ? recent.map(gameRow).join('') : '<p class="muted">No games yet.</p>'}</section>
   <footer class="foot"><button class="lnk" id="fSound">Sound: ${st.settings.sound ? 'on' : 'off'}</button> · <button class="lnk" id="fExp">Export data</button> · <button class="lnk" id="fImp">Import data</button> · <button class="lnk" id="fReset">Reset</button>
-    <div class="muted small">Stockfish 18 (GPL) runs in your browser. Piece art: Cburnett (CC BY-SA). Progress is saved on this device.</div></footer>`;
+    <div class="muted small">Build ${BUILD} · Stockfish 18 (GPL) runs in your browser. Piece art: Cburnett (CC BY-SA). Progress is saved on this device.</div></footer>`;
   wireFooter();
 }
 function gameRow(g) {
@@ -237,9 +238,11 @@ function openSettings() {
     <div class="set-row"><div class="muted small">Board</div><div class="swatches">${Object.entries(BOARDS).map(([k, [l, d]]) => `<button class="sw ${s.board === k ? 'on' : ''}" data-board="${k}" title="${k}"><i style="background:linear-gradient(135deg,${l} 50%,${d} 50%)"></i></button>`).join('')}</div></div>
     <div class="set-row"><div class="muted small">Pieces</div><div class="seg" id="pset">${[['classic', 'Classic'], ['staunty', 'Staunty']].map(([k, l]) => `<button data-p="${k}" class="${(s.pieces || 'classic') === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
     <div class="set-row"><div class="muted small">Sound</div><div class="seg" id="sset">${[['1', 'On'], ['0', 'Off']].map(([k, l]) => `<button data-s="${k}" class="${(s.sound ? '1' : '0') === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+    <div class="set-row"><div class="muted small">Volume</div><input type="range" id="vol" min="0" max="100" value="${Math.round((s.volume ?? 0.9) * 100)}"></div>
     <p class="muted small">Staunty pieces by sadsnake1 (CC BY-NC-SA).</p>`);
   m.querySelectorAll('[data-board]').forEach(b => b.onclick = () => { s.board = b.dataset.board; save(); applySettings(); m.querySelectorAll('[data-board]').forEach(x => x.classList.toggle('on', x === b)); });
   m.querySelectorAll('#pset button').forEach(b => b.onclick = () => { s.pieces = b.dataset.p; save(); applySettings(); m.querySelectorAll('#pset button').forEach(x => x.classList.toggle('on', x === b)); });
+  $('#vol', m).oninput = e => { s.volume = e.target.value / 100; save(); }; $('#vol', m).onchange = () => sfx.capture();
   m.querySelectorAll('#sset button').forEach(b => b.onclick = () => { s.sound = b.dataset.s === '1'; save(); m.querySelectorAll('#sset button').forEach(x => x.classList.toggle('on', x === b)); if (s.sound) sfx.good(); });
 }
 

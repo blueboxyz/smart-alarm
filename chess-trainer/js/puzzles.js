@@ -3,7 +3,7 @@ import { Chess } from '../vendor/chess.js';
 import { load, save } from './store.js';
 import { interactiveBoard, $, h, esc, ready, toast } from './ui-util.js';
 import { mascot } from './mascot.js';
-import { sfx } from './sound.js';
+import { sfx, moveSound } from './sound.js';
 import { applyResult } from './rating.js';
 import { AREAS } from './training.js';
 import { isFlawed } from './analysis.js';
@@ -75,14 +75,14 @@ export class Runner {
     }
     this.game.move({ from, to, promotion: promo });
     this.ctl.board.setArrows([]); this.ctl.board.setMark('hint', null);
-    r.captured ? sfx.capture() : sfx.move();
+    moveSound(r.san);
     this.step++; this.ctl.sync();
     if (this.step >= p.moves.length || this.game.isGameOver()) return this.finish();
     this.ctl.setSide(null);
     this.onProgress?.({ type: 'good' });
     setTimeout(() => {
       const m = this.game.move(uciObj(p.moves[this.step]));
-      m.captured ? sfx.capture() : sfx.move();
+      moveSound(m.san);
       this.step++; this.ctl.sync();
       if (this.step >= p.moves.length) return this.finish();
       this.ctl.setSide(this.game.turn());

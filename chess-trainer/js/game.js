@@ -4,7 +4,7 @@ import { getPlayEngine, getAnalysisEngine, toCp, winPct } from './engine.js';
 import { chooseBotMove, pickLine, botSearchParams } from './bots.js';
 import { interactiveBoard, $, h, esc, ready, modal, fmtTime, toast, confetti } from './ui-util.js';
 import { mascot, avatar } from './mascot.js';
-import { sfx } from './sound.js';
+import { sfx, moveSound } from './sound.js';
 import { load, save } from './store.js';
 import { applyResult, isProvisional, titleFor } from './rating.js';
 import { CLASSES, isFlawed } from './analysis.js';
@@ -38,7 +38,7 @@ export async function mountGame(root, setup) {
   const coachEng = getAnalysisEngine();
   const st = load();
   const clocks = { w: tc ? tc.base : null, b: tc ? tc.base : null };
-  let over = false, thinking = false, lastTick = null, lastSpeakPly = -10, cpPrev = null, startedAt = Date.now();
+  let lastLow = 99; let over = false, thinking = false, lastTick = null, lastSpeakPly = -10, cpPrev = null, startedAt = Date.now();
   const flags = { winning: false, losing: false };
   const takebackAllowed = !rated && assist;
 
@@ -69,7 +69,7 @@ export async function mountGame(root, setup) {
   const speak = (ev, prio = false, mood) => {
     if (!prio && game.history().length - lastSpeakPly < 4) return;
     const l = pickLine(bot, ev); if (!l) return;
-    lastSpeakPly = game.history().length; say(l, mood);
+    lastSpeakPly = game.history().length; say(l, mood); sfx.pop();
   };
 
   const ctl = interactiveBoard($('#gboard', root), game, { side: userColor, flipped: userColor === 'b', onMove: (f, t, p) => userMove(f, t, p) });
@@ -109,6 +109,7 @@ export async function mountGame(root, setup) {
     if (!thinking || side === userColor || true) {
       if (!(side === botColor)) clocks[side] -= dt; // bot clock is simulated on move
     }
+    if (clocks[userColor] < 10 && clocks[userColor] > 0 && Math.ceil(clocks[userColor]) !== lastLow && game.turn() === userColor) { lastLow = Math.ceil(clocks[userColor]); sfx.lowtime(); }
     if (clocks[userColor] <= 0) { clocks[userColor] = 0; finish(botColor === 'w' ? '1-0' : '0-1', 'timeout'); }
     updateClocksOnly();
   }, 200) : null;
@@ -116,7 +117,7 @@ export async function mountGame(root, setup) {
   const updateClocksOnly = () => { if (!tc) return; for (const color of ['w', 'b']) { const e = root.querySelector(`[data-clock="${color}"]`); if (e) { e.textContent = fmtTime(clocks[color]); e.classList.toggle('low', clocks[color] < 20); } } };
 
   // ---- moves
-  function playSound(m) { if (game.isCheckmate() || game.inCheck()) sfx.check(); else if (m.flags.includes('k') || m.flags.includes('q')) sfx.castle(); else if (m.captured) sfx.capture(); else sfx.move(); }
+  function playSound(m) { moveSound(m.san); }
   function afterMove(m) {
     ctl.sync(); playSound(m); updateInfo();
     if (tc && m.color === userColor) clocks[userColor] += tc.inc;

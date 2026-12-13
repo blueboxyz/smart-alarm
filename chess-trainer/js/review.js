@@ -6,7 +6,7 @@ import { interactiveBoard, $, h, esc, ready, toast } from './ui-util.js';
 import { mascot, avatar } from './mascot.js';
 import { load, save } from './store.js';
 import { addMistakePuzzles } from './puzzles.js';
-import { sfx } from './sound.js';
+import { sfx, moveSound } from './sound.js';
 
 const uciObj = u => ({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
 const ORDER = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'inaccuracy', 'mistake', 'miss', 'blunder'];
@@ -127,7 +127,7 @@ export async function mountReview(root, id) {
         $('#bRetry', root)?.addEventListener('click', startRetry);
       }
     }
-    sfx.move();
+    if (last && last.cls === 'brilliant') sfx.brilliant(); else if (last && last.cls === 'great') sfx.great(); else if (last && last.cls === 'blunder') sfx.blunder(); else if (last && ['mistake', 'miss'].includes(last.cls)) sfx.bad(); else if (last) moveSound(sans[idx - 1]);
   }
   function startRetry() {
     const last = A.moves[idx - 1];
