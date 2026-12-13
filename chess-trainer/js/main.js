@@ -2,7 +2,7 @@
 import { load, save, exportData, importData, reset } from './store.js';
 import { $, h, esc, ready, modal, toast } from './ui-util.js';
 import { mascot, avatar } from './mascot.js';
-import { ROSTER, makeRatedOpponent } from './bots.js';
+import { ROSTER, makeRatedOpponent, DEFAULT_CALIB } from './bots.js';
 import { mountGame } from './game.js';
 import { mountReview } from './review.js';
 import { mountPuzzles, mountMiniPuzzle } from './puzzles.js';
@@ -14,7 +14,7 @@ import { sfx } from './sound.js';
 import { CLASSES } from './analysis.js';
 import { Chess } from '../vendor/chess.js';
 
-export const BUILD = '2026-12-13e';
+export const BUILD = '2026-12-13f';
 const app = $('#app');
 let cleanup = null, pendingSetup = null;
 const TCS = { '0': null, '5+0': { base: 300, inc: 0 }, '10+0': { base: 600, inc: 0 }, '15+10': { base: 900, inc: 10 }, '5+3': { base: 300, inc: 3 } };
@@ -239,9 +239,13 @@ function openSettings() {
     <div class="set-row"><div class="muted small">Pieces</div><div class="seg" id="pset">${[['classic', 'Classic'], ['staunty', 'Staunty']].map(([k, l]) => `<button data-p="${k}" class="${(s.pieces || 'classic') === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
     <div class="set-row"><div class="muted small">Sound</div><div class="seg" id="sset">${[['1', 'On'], ['0', 'Off']].map(([k, l]) => `<button data-s="${k}" class="${(s.sound ? '1' : '0') === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
     <div class="set-row"><div class="muted small">Volume</div><input type="range" id="vol" min="0" max="100" value="${Math.round((s.volume ?? 0.9) * 100)}"></div>
+    <div class="set-row"><div class="muted small">Bot difficulty: <b id="calv">${(s.calib ?? DEFAULT_CALIB) > 0 ? '+' : ''}${s.calib ?? DEFAULT_CALIB}</b> <span class="muted">(left = easier bots, right = harder)</span></div><input type="range" id="calib" min="-700" max="100" step="50" value="${s.calib ?? DEFAULT_CALIB}"></div>
+    <div class="set-row"><button class="btn sm" id="resetRating">Reset rating &amp; redo placement</button><div class="muted small">Keeps your games and puzzle progress.</div></div>
     <p class="muted small">Staunty pieces by sadsnake1 (CC BY-NC-SA).</p>`);
   m.querySelectorAll('[data-board]').forEach(b => b.onclick = () => { s.board = b.dataset.board; save(); applySettings(); m.querySelectorAll('[data-board]').forEach(x => x.classList.toggle('on', x === b)); });
   m.querySelectorAll('#pset button').forEach(b => b.onclick = () => { s.pieces = b.dataset.p; save(); applySettings(); m.querySelectorAll('#pset button').forEach(x => x.classList.toggle('on', x === b)); });
+  $('#calib', m).oninput = e => { s.calib = +e.target.value; $('#calv', m).textContent = (s.calib > 0 ? '+' : '') + s.calib; save(); };
+  $('#resetRating', m).onclick = () => { if (confirm('Reset your rating to 800 and redo the 5 placement games?')) { st.rating = 800; st.peak = 800; st.ratedGames = 0; st.ratingHistory = []; save(); m.remove(); toast('Rating reset.'); route(); } };
   $('#vol', m).oninput = e => { s.volume = e.target.value / 100; save(); }; $('#vol', m).onchange = () => sfx.capture();
   m.querySelectorAll('#sset button').forEach(b => b.onclick = () => { s.sound = b.dataset.s === '1'; save(); m.querySelectorAll('#sset button').forEach(x => x.classList.toggle('on', x === b)); if (s.sound) sfx.good(); });
 }

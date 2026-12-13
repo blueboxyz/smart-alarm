@@ -1,6 +1,6 @@
 // Elo with a placement period (first 5 rated games move fast, "?" shown).
 export const PLACEMENT_GAMES = 5;
-export const kFactor = n => n < PLACEMENT_GAMES ? [110, 90, 70, 56, 44][n] : n < 20 ? 32 : n < 50 ? 24 : 18;
+export const kFactor = n => n < PLACEMENT_GAMES ? [80, 64, 52, 42, 34][n] : n < 20 ? 32 : n < 50 ? 24 : 18;
 export const expected = (r, opp) => 1 / (1 + 10 ** ((opp - r) / 400));
 export function applyResult(rating, games, oppElo, score) {
   const delta = Math.round(kFactor(games) * (score - expected(rating, oppElo)));

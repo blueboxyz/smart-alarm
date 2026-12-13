@@ -1,5 +1,6 @@
 // Bot personalities, dialogue, move selection and rated-opponent generation.
 import { toCp } from './engine.js';
+import { load } from './store.js';
 
 // ---- dialogue by archetype. events: start good blunder oops capture lost check winning losing win lose draw resign
 export const LINES = {
@@ -184,8 +185,8 @@ export function makeRatedOpponent(rating, gamesPlayed) {
   let tier = 'even';
   const r = Math.random();
   if (gamesPlayed === 0) { delta = Math.round(gauss() * 50); }
-  else if (r < 0.16) { delta = 150 + Math.round(Math.random() * 300); tier = 'giant'; }
-  else if (r < 0.26) { delta = -(80 + Math.round(Math.random() * 170)); tier = 'weaker'; }
+  else if (r < 0.10) { delta = 100 + Math.round(Math.random() * 200); tier = 'giant'; }
+  else if (r < 0.25) { delta = -(80 + Math.round(Math.random() * 170)); tier = 'weaker'; }
   const elo = Math.max(400, Math.min(2900, Math.round((rating + delta) / 10) * 10));
   const arch = ARCHS[Math.floor(Math.random() * ARCHS.length)];
   const base = NAMES[Math.floor(Math.random() * NAMES.length)];
@@ -200,27 +201,36 @@ export function pickLine(bot, ev) {
 }
 
 // ---- strength model
-// Elo >= 1350: Stockfish UCI_LimitStrength. Below: sample from top-N moves with Elo-dependent noise.
+// A bot's listed Elo is shifted by a user-adjustable calibration (default -300) so "1000" plays like a real beginner/improver.
+export const DEFAULT_CALIB = -300;
+export const effElo = bot => bot.special ? 3200 : Math.max(300, bot.elo + (load().settings.calib ?? DEFAULT_CALIB));
+// Weak play = shallow search + noise + occasional slip, so mistakes look human (missed 2-3 move tactics, loose pieces).
+function sampleParams(e) {
+  const depth = e < 600 ? 1 : e < 1100 ? 2 : e < 1500 ? 3 : 4;
+  const temp = e < 600 ? 300 : e < 1100 ? 170 - (e - 600) * 0.1 : e < 1500 ? 100 - (e - 1100) * 0.125 : 45;
+  const slip = Math.max(0, (1500 - e) / 1500 * 0.3);
+  return { depth, temp, slip };
+}
 export function botSearchParams(bot) {
   if (bot.special) return { mode: 'full', movetime: 1100 };
-  if (bot.elo >= 1350) return { mode: 'elo', elo: Math.min(3190, bot.elo), movetime: bot.elo < 1800 ? 250 : bot.elo < 2400 ? 500 : 800 };
-  return { mode: 'sample' };
+  const e = effElo(bot);
+  if (e >= 1700) return { mode: 'elo', elo: Math.min(3190, e), movetime: e < 2000 ? 250 : e < 2400 ? 500 : 800 };
+  return { mode: 'sample', e };
 }
 
 export async function chooseBotMove(engine, fen, bot) {
   const p = botSearchParams(bot);
   if (p.mode === 'full') { const r = await engine.go(fen, { movetime: p.movetime }); return { move: r.best, cp: toCp(r.lines[0].score) }; }
   if (p.mode === 'elo') { const r = await engine.go(fen, { movetime: p.movetime, elo: p.elo }); return { move: r.best, cp: r.lines[0] ? toCp(r.lines[0].score) : 0 }; }
-  // Human-like weak play: a shallow search. It sees captures and one/two-move threats, but misses deeper tactics,
-  // so its mistakes look like real beginner mistakes instead of random piece-dumping.
-  const e = bot.elo;
-  const depth = e < 500 ? 1 : e < 900 ? 2 : e < 1150 ? 3 : 4;
+  const { depth, temp, slip } = sampleParams(p.e);
   const r = await engine.go(fen, { depth, multipv: 4, keep: true });
   const lines = r.lines.filter(l => l.pv && l.pv[0]);
   if (!lines.length) return { move: r.best, cp: 0 };
-  const temp = 25 + (1350 - e) * 0.28;          // 400 -> ~290cp noise, 1000 -> ~120, 1300 -> ~40
   const best = toCp(lines[0].score);
-  // style: aggressive bots like captures/checks, defensive ones like quiet moves
+  if (lines.length > 1 && Math.random() < slip) {                 // an ordinary human slip: a non-best move among the top few
+    const l = lines[1 + Math.floor(Math.random() * (lines.length - 1))];
+    return { move: l.pv[0], cp: toCp(l.score), bestCp: best };
+  }
   const w = lines.map(l => {
     let cp = toCp(l.score) - best;
     if (bot.arch === 'aggro' || bot.arch === 'streamer') cp += /x|\+/.test(l.pv[0]) ? 15 : 0;

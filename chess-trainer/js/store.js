@@ -2,7 +2,7 @@
 const KEY = 'sparkchess:v1';
 const fresh = () => ({
   v: 1,
-  rating: 1000, ratedGames: 0, peak: 1000,
+  rating: 800, ratedGames: 0, peak: 800,
   ratingHistory: [],            // {t, rating, opp, result, delta}
   games: [],                    // saved games (see game.js)
   puzzle: { rating: 900, solved: 0, failed: 0, streak: 0, best: 0, history: [], srs: {}, seen: {} },
