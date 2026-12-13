@@ -204,24 +204,30 @@ export function pickLine(bot, ev) {
 export function botSearchParams(bot) {
   if (bot.special) return { mode: 'full', movetime: 1100 };
   if (bot.elo >= 1350) return { mode: 'elo', elo: Math.min(3190, bot.elo), movetime: bot.elo < 1800 ? 250 : bot.elo < 2400 ? 500 : 800 };
-  return { mode: 'sample', movetime: 90 };
+  return { mode: 'sample' };
 }
 
 export async function chooseBotMove(engine, fen, bot) {
   const p = botSearchParams(bot);
   if (p.mode === 'full') { const r = await engine.go(fen, { movetime: p.movetime }); return { move: r.best, cp: toCp(r.lines[0].score) }; }
   if (p.mode === 'elo') { const r = await engine.go(fen, { movetime: p.movetime, elo: p.elo }); return { move: r.best, cp: r.lines[0] ? toCp(r.lines[0].score) : 0 }; }
-  // sample mode: weaker = hotter temperature, plus a flat chance to just play a random decent move
-  const r = await engine.go(fen, { movetime: p.movetime, multipv: 7 });
+  // Human-like weak play: a shallow search. It sees captures and one/two-move threats, but misses deeper tactics,
+  // so its mistakes look like real beginner mistakes instead of random piece-dumping.
+  const e = bot.elo;
+  const depth = e < 500 ? 1 : e < 900 ? 2 : e < 1150 ? 3 : 4;
+  const r = await engine.go(fen, { depth, multipv: 4, keep: true });
   const lines = r.lines.filter(l => l.pv && l.pv[0]);
   if (!lines.length) return { move: r.best, cp: 0 };
-  const e = bot.elo;
-  const temp = 40 + (1350 - e) * 0.55;        // 400 -> ~560, 1000 -> ~230
+  const temp = 25 + (1350 - e) * 0.28;          // 400 -> ~290cp noise, 1000 -> ~120, 1300 -> ~40
   const best = toCp(lines[0].score);
-  const w = lines.map((l, i) => Math.exp(Math.max(-3000, toCp(l.score) - best) / temp) * (i === 0 ? 1 : 1));
+  // style: aggressive bots like captures/checks, defensive ones like quiet moves
+  const w = lines.map(l => {
+    let cp = toCp(l.score) - best;
+    if (bot.arch === 'aggro' || bot.arch === 'streamer') cp += /x|\+/.test(l.pv[0]) ? 15 : 0;
+    return Math.exp(Math.max(-3000, cp) / temp);
+  });
   let x = Math.random() * w.reduce((a, b) => a + b, 0), i = 0;
   for (; i < w.length - 1; i++) { x -= w[i]; if (x <= 0) break; }
-  // style bias: aggressive likes captures/checks (handled lightly by re-rolling toward them)
   return { move: lines[i].pv[0], cp: toCp(lines[i].score), bestCp: best };
 }
 

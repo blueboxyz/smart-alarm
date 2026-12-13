@@ -2,7 +2,7 @@
 import { Chess } from '../vendor/chess.js';
 import { getPlayEngine, getAnalysisEngine, toCp, winPct } from './engine.js';
 import { chooseBotMove, pickLine, botSearchParams } from './bots.js';
-import { interactiveBoard, $, h, esc, ready, modal, fmtTime, toast } from './ui-util.js';
+import { interactiveBoard, $, h, esc, ready, modal, fmtTime, toast, confetti } from './ui-util.js';
 import { mascot, avatar } from './mascot.js';
 import { sfx } from './sound.js';
 import { load, save } from './store.js';
@@ -290,6 +290,7 @@ export async function mountGame(root, setup) {
           <a class="btn ghost" href="#/">Home</a>
         </div>
       </div>`);
+    if (userWon) confetti(giant ? 2 : 1);
     // animated reveal of hidden opponent rating
     const el = $('#rvOpp', m);
     if (el) {

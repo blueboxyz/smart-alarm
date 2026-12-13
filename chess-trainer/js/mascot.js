@@ -32,11 +32,16 @@ function eyes(kind) {
     default: return `<ellipse cx="38" cy="46" rx="4" ry="5.5" fill="${k}"/><ellipse cx="62" cy="46" rx="4" ry="5.5" fill="${k}"/><circle cx="39.5" cy="44" r="1.5" fill="#fff"/><circle cx="63.5" cy="44" r="1.5" fill="#fff"/>`;
   }
 }
+let gid = 0;
 export function mascot(mood = 'neutral', size = 96, cls = '') {
   const f = FACES[mood] || FACES.neutral;
+  const g = 'mg' + (++gid);
   return `<svg class="mascot ${cls}" width="${size}" height="${size}" viewBox="0 0 100 100" role="img" aria-label="Spark the coach">
-    <polygon points="${burst(50, 52, 46, 29, 8)}" fill="#d97757" stroke="#d97757" stroke-width="9" stroke-linejoin="round"/>
-    <circle cx="50" cy="52" r="25" fill="#e8895f" opacity=".55"/>
+    <defs><radialGradient id="${g}" cx="38%" cy="30%" r="80%"><stop offset="0" stop-color="#f6a27f"/><stop offset=".55" stop-color="#d97757"/><stop offset="1" stop-color="#b85a3c"/></radialGradient></defs>
+    <polygon points="${burst(50, 52, 46, 29, 8)}" fill="url(#${g})" stroke="url(#${g})" stroke-width="9" stroke-linejoin="round"/>
+    <circle cx="50" cy="52" r="26" fill="#f2a07c" opacity=".35"/>
+    <ellipse cx="38" cy="26" rx="14" ry="6" fill="#fff" opacity=".22" transform="rotate(-25 38 26)"/>
+    <path class="twinkle" d="M88 14 l2 5 5 2 -5 2 -2 5 -2 -5 -5 -2 5 -2z" fill="#ffd9c4"/>
     ${eyes(f.eyes)}
     ${f.brow ? '<path d="M32 36 L44 38 M56 38 L68 34" stroke="#2b1810" stroke-width="3" stroke-linecap="round"/>' : ''}
     <path d="${f.mouth}" stroke="#2b1810" stroke-width="3.5" fill="${f.mouth.includes('a4') ? '#2b1810' : 'none'}" stroke-linecap="round"/>

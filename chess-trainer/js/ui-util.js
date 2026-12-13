@@ -56,3 +56,17 @@ export function modal(html, { closable = true } = {}) {
   return m;
 }
 export const fmtTime = s => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+
+export function confetti(power = 1) {
+  const c = document.createElement('canvas');
+  c.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:70';
+  c.width = innerWidth; c.height = innerHeight; document.body.appendChild(c);
+  const ctx = c.getContext('2d'), cols = ['#d97757', '#f6a27f', '#ece6dc', '#7fb069', '#e6b84c', '#5b8bb9'];
+  const ps = Array.from({ length: Math.round(110 * power) }, () => ({ x: c.width / 2 + (Math.random() - .5) * 120, y: c.height * 0.45, vx: (Math.random() - .5) * 15, vy: -Math.random() * 15 - 4, s: 4 + Math.random() * 6, r: Math.random() * 6, vr: (Math.random() - .5) * .4, col: cols[Math.floor(Math.random() * cols.length)] }));
+  let t = 0;
+  (function frame() {
+    ctx.clearRect(0, 0, c.width, c.height); t++;
+    for (const p of ps) { p.vy += 0.38; p.x += p.vx; p.y += p.vy; p.vx *= 0.99; p.r += p.vr; ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.fillStyle = p.col; ctx.globalAlpha = Math.max(0, 1 - t / 150); ctx.fillRect(-p.s / 2, -p.s / 3, p.s, p.s * .6); ctx.restore(); }
+    if (t < 150) requestAnimationFrame(frame); else c.remove();
+  })();
+}

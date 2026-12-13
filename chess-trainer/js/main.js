@@ -9,7 +9,7 @@ import { mountPuzzles, mountMiniPuzzle } from './puzzles.js';
 import { LESSONS, LESSON_BY_ID } from './lessons.js';
 import { profile, dailyPlan, AREAS, PHASES, dueReviewCount } from './training.js';
 import { isProvisional, PLACEMENT_GAMES, titleFor } from './rating.js';
-import { Board } from './board.js';
+import { Board, setPieceSet } from './board.js';
 import { sfx } from './sound.js';
 import { CLASSES } from './analysis.js';
 import { Chess } from '../vendor/chess.js';
@@ -224,9 +224,30 @@ async function viewLesson(id) {
   cleanup = () => boards.forEach(b => (b.destroy ? b.destroy() : b.ctl?.board?.destroy?.()));
 }
 
+// ---------- settings ----------
+const BOARDS = { sand: ['#ead9bd', '#b48a64'], green: ['#eeeed2', '#769656'], blue: ['#dee3e6', '#8ca2ad'], slate: ['#c9ced6', '#5f6b7a'], walnut: ['#e0c9a6', '#8b5a3c'], rose: ['#f1dede', '#b97a82'] };
+function applySettings() {
+  const s = load().settings;
+  document.body.dataset.board = s.board || 'sand';
+  setPieceSet(s.pieces || 'classic');
+}
+function openSettings() {
+  const st = load(), s = st.settings;
+  const m = modal(`<h2>Settings</h2>
+    <div class="set-row"><div class="muted small">Board</div><div class="swatches">${Object.entries(BOARDS).map(([k, [l, d]]) => `<button class="sw ${s.board === k ? 'on' : ''}" data-board="${k}" title="${k}"><i style="background:linear-gradient(135deg,${l} 50%,${d} 50%)"></i></button>`).join('')}</div></div>
+    <div class="set-row"><div class="muted small">Pieces</div><div class="seg" id="pset">${[['classic', 'Classic'], ['staunty', 'Staunty']].map(([k, l]) => `<button data-p="${k}" class="${(s.pieces || 'classic') === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+    <div class="set-row"><div class="muted small">Sound</div><div class="seg" id="sset">${[['1', 'On'], ['0', 'Off']].map(([k, l]) => `<button data-s="${k}" class="${(s.sound ? '1' : '0') === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+    <p class="muted small">Staunty pieces by sadsnake1 (CC BY-NC-SA).</p>`);
+  m.querySelectorAll('[data-board]').forEach(b => b.onclick = () => { s.board = b.dataset.board; save(); applySettings(); m.querySelectorAll('[data-board]').forEach(x => x.classList.toggle('on', x === b)); });
+  m.querySelectorAll('#pset button').forEach(b => b.onclick = () => { s.pieces = b.dataset.p; save(); applySettings(); m.querySelectorAll('#pset button').forEach(x => x.classList.toggle('on', x === b)); });
+  m.querySelectorAll('#sset button').forEach(b => b.onclick = () => { s.sound = b.dataset.s === '1'; save(); m.querySelectorAll('#sset button').forEach(x => x.classList.toggle('on', x === b)); if (s.sound) sfx.good(); });
+}
+
 // ---------- boot ----------
 (async function boot() {
   await ready();
   $('#logo').innerHTML = mascot('happy', 34);
+  applySettings();
+  $('#gear').onclick = openSettings;
   route();
 })();

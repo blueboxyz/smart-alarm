@@ -19,4 +19,4 @@ A static, no-backend chess trainer. Everything runs in the browser; progress is 
 ## Regenerate puzzles
     node tools/gen-puzzles.mjs out.json 100 <seed> <minStableDepth>
 
-Third-party: Stockfish 18 (GPL-3, `vendor/`), chess.js (BSD-2), piece art by Cburnett (CC BY-SA 3.0).
+Third-party: Stockfish 18 (GPL-3, `vendor/`), chess.js (BSD-2), piece art by Cburnett (CC BY-SA 3.0) and Staunty by sadsnake1 (CC BY-NC-SA 4.0, non-commercial use).

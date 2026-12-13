@@ -4,18 +4,25 @@ export const sqName = (f, r) => FILES[f] + (r + 1);
 const sqXY = sq => [FILES.indexOf(sq[0]), +sq[1] - 1];
 
 let spriteReady = null;
+let pieceSet = 'classic';
+const SETS = { classic: 'assets/pieces.svg', staunty: 'assets/pieces-staunty.svg' };
 export function loadSprite() {
   if (!spriteReady) {
-    spriteReady = fetch('assets/pieces.svg').then(r => r.text()).then(t => {
+    spriteReady = Promise.all(Object.entries(SETS).map(([name, url]) => fetch(url).then(r => r.text()).then(t => {
       const d = document.createElement('div');
       d.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden';
-      d.innerHTML = t.replace(/<\?xml[^>]*\?>/, '').replace(/<!--[\s\S]*?-->/g, '');
+      d.innerHTML = t.replace(/<\?xml[^>]*\?>/, '').replace(/<!--[\s\S]*?-->/g, '').replace(/<g id="([wb][kqbnrp])"/g, `<g id="${name}-$1"`);
       document.body.appendChild(d);
-    });
+    })));
   }
   return spriteReady;
 }
-export const pieceSVG = code => `<svg viewBox="0 0 40 40" aria-hidden="true"><use href="#${code}"/></svg>`;
+export const pieceSVG = code => `<svg viewBox="0 0 40 40" aria-hidden="true"><use href="#${pieceSet}-${code}"/></svg>`;
+export function setPieceSet(name) {
+  if (!SETS[name]) return;
+  pieceSet = name;
+  document.querySelectorAll('svg use').forEach(u => { const h = u.getAttribute('href') || ''; const m = /^#[a-z]+-([wb][kqbnrp])$/.exec(h); if (m) u.setAttribute('href', `#${name}-${m[1]}`); });
+}
 
 export class Board {
   constructor(el, opts = {}) {
@@ -109,9 +116,11 @@ export class Board {
         p.sq = leftoverTargets[best][0];
         p.el.style.transition = '';
         this.place(p.el, p.sq);
+        p.el.classList.remove('landed'); void p.el.offsetWidth; p.el.classList.add('landed');
         newPieces.push(p);
       } else {
         p.el.classList.add('gone');
+        if (animate) this.burst(p.sq);
         const el = p.el; setTimeout(() => el.remove(), animate ? 180 : 0);
       }
     }
@@ -137,9 +146,10 @@ export class Board {
     (squares || []).forEach(s => this.sqEls[s]?.classList.add(kind));
   }
   clearSelection() {
+    this.pieces.forEach(p => p.el.classList.remove('lifted'));
     this.selected = null;
     this.setMark('sel', null);
-    for (const d of Object.values(this.sqEls)) { d.classList.remove('dot', 'cap'); }
+    for (const d of Object.values(this.sqEls)) { d.classList.remove('tgt', 'tgtcap'); }
   }
   select(sq) {
     this.clearSelection();
@@ -147,7 +157,16 @@ export class Board {
     if (!targets.length) return;
     this.selected = sq;
     this.setMark('sel', [sq]);
-    for (const t of targets) this.sqEls[t].classList.add(this.pieceAt(t) ? 'cap' : 'dot');
+    this.pieceAt(sq)?.el.classList.add('lifted');
+    for (const t of targets) this.sqEls[t].classList.add(this.pieceAt(t) ? 'tgtcap' : 'tgt');
+  }
+  burst(sq) {
+    const [x, y] = this.pos(sq);
+    const d = document.createElement('div');
+    d.className = 'burst';
+    d.style.left = `${x * 12.5}%`; d.style.top = `${y * 12.5}%`;
+    this.badgeLayer.appendChild(d);
+    setTimeout(() => d.remove(), 520);
   }
   pieceAt(sq) { return this.pieces.find(p => p.sq === sq); }
 
