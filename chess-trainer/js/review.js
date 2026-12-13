@@ -107,7 +107,8 @@ export async function mountReview(root, id) {
     $('#ebl', root).textContent = fmtEval(A.evalsWhite[idx] , A.positions?.[idx]?.lines?.[0]?.m != null ? (fens[idx].split(' ')[1] === 'w' ? A.positions[idx].lines[0].m : -A.positions[idx].lines[0].m) : null);
     $('#gcur', root).setAttribute('x1', X(idx)); $('#gcur', root).setAttribute('x2', X(idx));
     root.querySelectorAll('.rv').forEach(b => b.classList.toggle('on', +b.dataset.i === idx));
-    root.querySelector('.rv.on')?.scrollIntoView({ block: 'nearest' });
+    const onEl = root.querySelector('.rv.on'), box = $('#rmoves', root);
+    if (onEl && box) { const t = onEl.offsetTop - box.offsetTop; if (t < box.scrollTop || t + onEl.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = t - box.clientHeight / 2; }
     // coach message
     const face = $('#rface', root), msg = $('#rmsg', root), btns = $('#rbtns', root);
     btns.innerHTML = '';
