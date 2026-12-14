@@ -1,4 +1,5 @@
 import { Board, loadSprite } from './board.js';
+import { Chess } from '../vendor/chess.js';
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -69,4 +70,34 @@ export function confetti(power = 1) {
     for (const p of ps) { p.vy += 0.38; p.x += p.vx; p.y += p.vy; p.vx *= 0.99; p.r += p.vr; ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.fillStyle = p.col; ctx.globalAlpha = Math.max(0, 1 - t / 150); ctx.fillRect(-p.s / 2, -p.s / 3, p.s, p.s * .6); ctx.restore(); }
     if (t < 150) requestAnimationFrame(frame); else c.remove();
   })();
+}
+
+/** Copy text to the clipboard. Works on plain-http pages too (falls back to a selectable box). */
+export async function copyText(text, label = 'Copied') {
+  try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); toast(label); return true; } } catch { /* fall through */ }
+  try {
+    const ta = document.createElement('textarea'); ta.value = text; ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+    document.body.appendChild(ta); ta.focus(); ta.select(); ta.setSelectionRange(0, text.length);
+    const ok = document.execCommand('copy'); ta.remove();
+    if (ok) { toast(label); return true; }
+  } catch { /* fall through */ }
+  const m = modal(`<h3>Copy this</h3><textarea class="copybox" readonly>${esc(text)}</textarea><p class="muted small">Select all and copy.</p>`);
+  const ta = m.querySelector('textarea'); ta.focus(); ta.select();
+  return false;
+}
+
+/** PGN of a saved game (import it into chess.com / lichess). */
+export function gamePGN(game) {
+  const c = new Chess();
+  const you = 'You', opp = game.opponent?.name || 'Opponent';
+  const d = new Date(game.date || Date.now());
+  const white = game.color === 'white' ? you : opp, black = game.color === 'white' ? opp : you;
+  c.setHeader('Event', game.rated ? 'Spark Chess rated game' : 'Spark Chess practice game');
+  c.setHeader('Site', 'Spark Chess');
+  c.setHeader('Date', `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`);
+  c.setHeader('White', white); c.setHeader('Black', black); c.setHeader('Result', game.result || '*');
+  if (game.opponent?.elo) c.setHeader(game.color === 'white' ? 'BlackElo' : 'WhiteElo', String(game.opponent.elo));
+  if (game.analysis?.opening) c.setHeader('Opening', game.analysis.opening);
+  for (const m of game.moves) { try { c.move(m.san); } catch { break; } }
+  return c.pgn();
 }

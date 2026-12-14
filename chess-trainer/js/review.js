@@ -2,7 +2,7 @@
 import { Chess } from '../vendor/chess.js';
 import { getAnalysisEngine, winPct } from './engine.js';
 import { analyzeGame, replay, CLASSES, isFlawed, fmtEval, criticalMoments, perfRating } from './analysis.js';
-import { interactiveBoard, $, h, esc, ready, toast } from './ui-util.js';
+import { interactiveBoard, $, h, esc, ready, toast, copyText, gamePGN } from './ui-util.js';
 import { mascot, avatar } from './mascot.js';
 import { load, save } from './store.js';
 import { addMistakePuzzles } from './puzzles.js';
@@ -47,6 +47,7 @@ export async function mountReview(root, id) {
       <div class="board-row"><div class="evalbar" id="ebar"><div class="eb-w" id="ebw"></div><span id="ebl"></span></div><div class="board-wrap"><div id="rboard"></div></div></div>
       <div class="strip" id="rBot"></div>
       <div class="nav row gap center"><button class="btn" id="nFirst">⏮</button><button class="btn" id="nPrev">◀</button><button class="btn" id="nNext">▶</button><button class="btn" id="nLast">⏭</button><button class="btn ghost" id="nFlip">⇅</button></div>
+      <div class="row gap center" style="margin-top:6px"><button class="btn sm" id="cPgn">Copy PGN</button><button class="btn sm" id="cFen">Copy position (FEN)</button></div>
     </div>
     <aside class="side panel review-side">
       <div class="sum">
@@ -181,6 +182,8 @@ export async function mountReview(root, id) {
   window.addEventListener('keydown', key);
   $('#nFirst', root).onclick = () => go(0); $('#nPrev', root).onclick = () => go(idx - 1); $('#nNext', root).onclick = () => go(idx + 1); $('#nLast', root).onclick = () => go(n);
   $('#nFlip', root).onclick = () => ctl.board.flip();
+  $('#cPgn', root).onclick = () => copyText(gamePGN(game), 'Game copied (PGN)');
+  $('#cFen', root).onclick = () => copyText(fens[idx], 'Position copied (FEN)');
   // start at the first critical mistake of the user, if any, else the start
   const firstBad = A.moves.findIndex(m => m.mover === me && ['mistake', 'blunder', 'miss'].includes(m.cls));
   ctl.sync(false);

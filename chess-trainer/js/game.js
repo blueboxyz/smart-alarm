@@ -2,7 +2,7 @@
 import { Chess } from '../vendor/chess.js';
 import { getPlayEngine, getAnalysisEngine, toCp, winPct } from './engine.js';
 import { chooseBotMove, pickLine, botSearchParams } from './bots.js';
-import { interactiveBoard, $, h, esc, ready, modal, fmtTime, toast, confetti } from './ui-util.js';
+import { interactiveBoard, $, h, esc, ready, modal, fmtTime, toast, confetti, copyText, gamePGN } from './ui-util.js';
 import { mascot, avatar } from './mascot.js';
 import { sfx, moveSound } from './sound.js';
 import { load, save } from './store.js';
@@ -291,6 +291,7 @@ export async function mountGame(root, setup) {
         <div class="row gap center wrap" style="margin-top:14px">
           <a class="btn primary" href="#/review/${rec.id}">Analyze game</a>
           <button class="btn" id="eRe">${rated ? 'Find another opponent' : 'Rematch'}</button>
+          <button class="btn ghost" id="ePgn">Copy moves</button>
           <a class="btn ghost" href="#/">Home</a>
         </div>
       </div>`);
@@ -301,6 +302,7 @@ export async function mountGame(root, setup) {
       let n = Math.max(200, bot.elo - 400), target = bot.elo;
       const iv = setInterval(() => { n += Math.ceil((target - n) / 6) || 1; el.textContent = n; if (n >= target) { el.textContent = target; clearInterval(iv); if (giant) el.classList.add('glow'); } }, 40);
     }
+    $('#ePgn', m).onclick = () => copyText(gamePGN(rec), 'Game copied (PGN)');
     $('#eRe', m).onclick = () => { m.remove(); window.dispatchEvent(new CustomEvent('spark:start', { detail: rated ? { findRated: true } : setup })); };
   }
 

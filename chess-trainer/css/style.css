@@ -204,3 +204,5 @@ nav a.on { box-shadow: inset 0 -2px 0 var(--accent); } .gear { background: none;
 .why.bad { background: rgba(230,135,60,.10); border-left-color: #e6873c; }
 .why b { color: var(--text); } .why-step { margin-top: 4px; }
 .puz-meta .why { margin-top: 10px; }
+
+.copybox { width: min(80vw, 420px); height: 160px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 10px; font: 13px ui-monospace, monospace; }
