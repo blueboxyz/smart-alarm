@@ -7,13 +7,15 @@ import { sfx, moveSound } from './sound.js';
 import { applyResult } from './rating.js';
 import { AREAS } from './training.js';
 import { isFlawed } from './analysis.js';
-import { explainLine, hintFor } from './explain.js';
+import { explainLine, hintFor, explainWrongMove, lineOutcome } from './explain.js';
+import { getAnalysisEngine, toCp } from './engine.js';
 
 let BANK = null;
 export async function bank() { if (!BANK) BANK = await (await fetch('data/puzzles.json')).json(); return BANK; }
 
 const DAYS = [0.01, 1, 3, 7, 16, 35];            // Leitner intervals in days (box 0 = ~15 min)
 const dayMs = 86400000;
+const applyUci = (fen, u) => { const g = new Chess(fen); g.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }); return g.fen(); };
 const uciObj = u => ({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
 const THEME_LABEL = {
   all: 'All themes', fork: 'Forks', hangingPiece: 'Hanging pieces', capture: 'Captures', winMaterial: 'Win material', sacrifice: 'Sacrifices',
@@ -73,7 +75,7 @@ export class Runner {
       this.failed = true; sfx.bad();
       this.ctl.board.setBadges({ [to]: { text: '✗', color: '#d1403a' } });
       setTimeout(() => this.ctl.board.setBadges({}), 900);
-      this.onProgress?.({ type: 'wrong', san: r.san });
+      this.onProgress?.({ type: 'wrong', san: r.san, uci, fen: this.game.fen() });
       if (this.onResult && !this.reported) { this.reported = true; this.onResult({ kind: 'fail', puzzle: p }); }
       return;
     }
@@ -122,7 +124,8 @@ export const whyBlock = p => {
   try {
     const steps = explainLine(p.fen, p.moves, p.themes || []);
     if (!steps.length) return '';
-    return `<div class="why"><b>Why it works</b>${steps.map(st => `<div class="why-step"><b>${esc(st.san)}</b> ${esc(st.reason)}${st.reply ? ` <span class="muted">Then ${esc(st.reply)}.</span>` : ''}</div>`).join('')}</div>`;
+    let out = ''; try { out = lineOutcome(p.fen, p.moves); } catch { /* ignore */ }
+    return `<div class="why"><b>Why it works</b>${steps.map(st => `<div class="why-step"><b>${esc(st.san)}</b> ${esc(st.reason)}${st.reply ? ` <span class="muted">Then ${esc(st.reply)}.</span>` : ''}</div>`).join('')}${out ? `<div class="why-step muted">${esc(out)}</div>` : ''}</div>`;
   } catch (e) { return ''; }
 };
 
@@ -164,7 +167,16 @@ export async function mountPuzzles(root, params) {
   const runner = new Runner($('#pboard', root), {
     onProgress: ev => {
       if (ev.type === 'start') say('think', `${ev.side === 'w' ? 'White' : 'Black'} to move. Find the best move.`);
-      if (ev.type === 'wrong') say('sad', `${esc(ev.san)} is not it. Look for a check, capture or threat, then try again.`);
+      if (ev.type === 'wrong') {
+        say('sad', `${esc(ev.san)} is not it. Let me see why…`);
+        const p = current;
+        getAnalysisEngine().go(applyUci(ev.fen, ev.uci), { depth: 11, multipv: 1, keep: true }).then(r => {
+          if (current !== p) return;
+          const l = r.lines[0];
+          const txt = explainWrongMove(ev.fen, ev.uci, l?.pv, l?.score, p.themes || []);
+          say('think', txt + ' <span class="muted small">Try again, or tap Hint.</span>');
+        }).catch(() => say('sad', `${esc(ev.san)} is not it. Look for a check, capture or threat, then try again.`));
+      }
       if (ev.type === 'good') say('happy', 'Yes! Keep going…');
       if (ev.type === 'hint') say('wink', 'Hint: ' + esc(ev.text) + ' <span class="muted small">(tap Hint again to see the piece)</span>');
       if (ev.type === 'continue') say('think', 'Your move again.');

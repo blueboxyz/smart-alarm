@@ -279,3 +279,58 @@ export function compareLines(fen, bestPv, playedPv) {
   out.sort((x, y) => y.w - x.w);
   return { bestText, playedText, points: out.slice(0, 3).map(o => o.t) };
 }
+
+/** What a puzzle solution achieves in the end (mate or net material), as a sentence. */
+export function lineOutcome(fen, moves) {
+  const me = fen.split(' ')[1];
+  const g = new Chess(fen); const before = matOf(g, me) - matOf(g, other(me));
+  for (const u of moves) { try { g.move(uciObj(u)); } catch { break; } }
+  if (g.isCheckmate()) return 'The line ends in checkmate.';
+  const d = (matOf(g, me) - matOf(g, other(me))) - before;
+  if (d >= 1) return `By the end of the line you have won ${pts(d)} of material.`;
+  return 'The line leaves you with a winning position even though material is level, because of the threats you keep.';
+}
+
+/** Why a wrong puzzle move fails. replyPv = engine's best reply line after the wrong move (UCI), replyScore = {kind,val} for the side that replies. */
+export function explainWrongMove(fenBefore, wrongUci, replyPv, replyScore, themes = []) {
+  const me = fenBefore.split(' ')[1];
+  const g = new Chess(fenBefore);
+  let wrong;
+  try { wrong = g.move(uciObj(wrongUci)); } catch { return ''; }
+  const base = matOf(new Chess(fenBefore), me) - matOf(new Chess(fenBefore), other(me));
+  const fenAfter = g.fen();
+  const parts = [];
+  if (!replyPv?.length) return `${wrong.san} doesn't work here. Look for a forcing move: a check, a capture, or a threat.`;
+  const line = playLine(fenBefore, [wrongUci, ...replyPv], 4);
+  const reply = line.sans[1];
+  const lost = base - (matOf(line.g, me) - matOf(line.g, other(me)));
+  const mated = replyScore && replyScore.kind === 'mate' && replyScore.val > 0;
+  // describe the opponent's reply from your point of view
+  let desc = '';
+  if (reply) {
+    try {
+      const h = new Chess(fenAfter); const mv = h.move(reply);
+      const was = new Chess(fenAfter);
+      if (mv.captured) {
+        const prot = was.isAttacked(mv.to, me);
+        desc = `taking your ${NAME[mv.captured]}${prot ? '' : ', which was left unprotected'}`;
+        if (h.isCheck?.() || h.inCheck()) desc += ' with check';
+      } else if (h.isCheckmate()) desc = 'delivering checkmate';
+      else if (h.inCheck()) desc = 'with check';
+      else {
+        const rex = explainSan(fenAfter, reply);
+        if (rex.top >= 55 && rex.reasons[0]) desc = '— ' + rex.reasons[0].charAt(0).toLowerCase() + rex.reasons[0].slice(1).replace(/\.$/, '');
+      }
+    } catch { /* ignore */ }
+  }
+  if (mated) parts.push(`<b>${wrong.san}</b> allows <b>${reply}</b> and a forced checkmate against you.`);
+  else if (lost >= 1) parts.push(`<b>${wrong.san}</b> loses material. Your opponent replies <b>${reply}</b>${desc ? ', ' + desc : ''}, and along the line you end up ${pts(lost)} worse off.`);
+  else {
+    const cp = replyScore?.kind === 'cp' ? replyScore.val : 0;
+    if (cp >= 150) parts.push(`<b>${wrong.san}</b> gives your opponent a strong reply: <b>${reply}</b>${desc ? ', ' + desc : ''}. You end up in a clearly worse position.`);
+    else parts.push(`<b>${wrong.san}</b> doesn't lose anything by force, but it misses the point of the puzzle: the winning idea needs a more forcing move. ${hintFor(themes)}`);
+  }
+  const lt = lineText(fenBefore, line.sans);
+  parts.push(`<span class="muted">Likely continuation: <span class="mono">${lt}</span></span>`);
+  return parts.join(' ');
+}
