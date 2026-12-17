@@ -162,7 +162,7 @@ export function explainLine(fen, moves, themes = [], maxSolverMoves = 3) {
     try { san = g.move(uciObj(moves[i])).san; } catch { break; }
     let reply = '';
     if (i + 1 < moves.length) { try { const r = g.move(uciObj(moves[i + 1])); reply = r.san; } catch { /* end */ } }
-    out.push({ san, reason: ex.reasons.slice(0, 2).join(' '), more: ex.reasons.slice(2), reply });
+    out.push({ san, reason: ex.generic ? 'A quiet move: no capture or check yet, but it prepares what follows (see “The idea”).' : ex.reasons.slice(0, 2).join(' '), more: ex.reasons.slice(2), reply });
     if (out.length >= maxSolverMoves) break;
   }
   return out;

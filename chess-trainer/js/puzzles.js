@@ -7,7 +7,7 @@ import { sfx, moveSound } from './sound.js';
 import { applyResult } from './rating.js';
 import { AREAS } from './training.js';
 import { isFlawed } from './analysis.js';
-import { explainLine, hintFor, explainWrongMove, lineOutcome } from './explain.js';
+import { explainLine, hintFor, explainWrongMove, lineOutcome, explainMove, lineText } from './explain.js';
 import { getAnalysisEngine, toCp } from './engine.js';
 
 let BANK = null;
@@ -119,6 +119,27 @@ export class Runner {
   destroy() { this.ctl.board.destroy(); }
 }
 
+/** The idea behind a quiet-looking best move: what it prepares two plies later (uses the stored line or a quick engine search). */
+export async function ideaBlock(p) {
+  try {
+    const first = explainMove(p.fen, p.moves[0]);
+    if (!first.generic && p.moves.length < 3) return '';
+    let line = p.moves.length >= 3 ? p.moves : null;
+    if (!line) { const r = await getAnalysisEngine().go(p.fen, { depth: 12, multipv: 1, keep: true }); line = r.lines[0]?.pv?.slice(0, 5) || [p.moves[0]]; }
+    if (line.length < 3) return '';
+    const g = new Chess(p.fen); const m1 = g.move(uciObj(line[0])); const fenAfter1 = g.fen();
+    const r1 = g.move(uciObj(line[1])); const fenBefore2 = g.fen();
+    const ex2 = explainMove(fenBefore2, line[2]);
+    const m2 = new Chess(fenBefore2).move(uciObj(line[2]));
+    const lineTxt = lineText(p.fen, playSans(p.fen, line.slice(0, 5)));
+    let why = ex2.generic ? '' : (ex2.reasons[0] || '');
+    // what does the first move defend / unblock?
+    const hint = first.generic ? ' It looks quiet, but it prepares the follow-up.' : '';
+    return `<div class="why"><b>The idea</b><div class="why-step"><b>${esc(m1.san)}</b> is played to set up <b>${esc(m2.san)}</b> after ${esc(r1.san)}.${hint} ${esc(why)}</div><div class="why-step muted">Line: <span class="mono">${esc(lineTxt)}</span></div></div>`;
+  } catch (e) { return ''; }
+}
+const playSans = (fen, ucis) => { const g = new Chess(fen), out = []; for (const u of ucis) { try { out.push(g.move(uciObj(u)).san); } catch { break; } } return out; };
+
 /** "Why it works" explanation block for a puzzle (HTML). */
 export const whyBlock = p => {
   try {
@@ -185,6 +206,7 @@ export async function mountPuzzles(root, params) {
         const tags = (p.themes || []).filter(t => THEME_LABEL[t]).map(t => `<span class="chip">${THEME_LABEL[t]}</span>`).join('');
         say(ev.clean ? 'cool' : 'happy', ev.clean ? 'Solved! Clean.' : 'Solved. This one will come back for review.');
         $('#pmeta', root).innerHTML = (p.note ? esc(p.note) + ' ' : '') + tags + whyBlock(p);
+        ideaBlock(p).then(h => { if (h && current === p) $('#pmeta', root).insertAdjacentHTML('beforeend', h); });
         $('#pnext', root).hidden = false;
       }
     },
@@ -244,6 +266,7 @@ export async function mountPuzzles(root, params) {
     const san = (() => { try { return new Chess(runner.game.fen()).move(uciObj(u)).san; } catch { return u; } })();
     say('think', `The move was <b>${esc(san)}</b>. It will come back later so it sticks.`);
     $('#pmeta', root).innerHTML = whyBlock(current);
+    { const cp = current; ideaBlock(cp).then(h => { if (h && current === cp) $('#pmeta', root).insertAdjacentHTML('beforeend', h); }); }
     $('#pnext', root).hidden = false;
     if (!resolved) { resolved = true; st.puzzle.streak = 0; st.puzzle.failed++; st.puzzle.srs[current.id] = Object.assign(st.puzzle.srs[current.id] || { id: current.id, kind: current.kind || 'bank' }, { box: 0, due: Date.now() + DAYS[0] * dayMs, ...(current.kind === 'own' ? current : {}) }); save(); refresh(); }
   };
