@@ -35,6 +35,7 @@ export class Board {
     this.arrowsData = [];
     this.badges = {};
     this.marks = {};
+    this.userArrows = []; this.rcSquares = [];
     this.build();
   }
 
@@ -57,12 +58,24 @@ export class Board {
       this.sqEls[name] = d;
     }
     this.layoutSquares();
-    this.el.addEventListener('pointerdown', e => this.onDown(e));
+    this.el.addEventListener('contextmenu', e => e.preventDefault());           // no browser menu on the board
+    this.el.addEventListener('pointerdown', e => { if (e.button === 2) { e.preventDefault(); this.rc = this.sqFromEvent(e); } else this.clearUser(); });
+    window.addEventListener('pointerup', this._rcup = e => {
+      if (e.button !== 2 || !this.rc) return;
+      const from = this.rc, to = this.sqFromEvent(e); this.rc = null;
+      if (!to) return;
+      if (from === to) { const i = this.rcSquares.indexOf(to); if (i >= 0) this.rcSquares.splice(i, 1); else this.rcSquares.push(to); this.setMark('rc', this.rcSquares); return; }
+      const i = this.userArrows.findIndex(a => a.from === from && a.to === to);
+      if (i >= 0) this.userArrows.splice(i, 1); else this.userArrows.push({ from, to, color: '#e6b84c', opacity: 0.8 });
+      this.renderArrows();
+    });
+    this.el.addEventListener('pointerdown', e => { if (e.button === 0) this.onDown(e); });
     window.addEventListener('pointermove', this._mv = e => this.onMove(e));
     window.addEventListener('pointerup', this._up = e => this.onUp(e));
   }
 
-  destroy() { window.removeEventListener('pointermove', this._mv); window.removeEventListener('pointerup', this._up); }
+  clearUser() { if (this.userArrows.length || this.rcSquares.length) { this.userArrows = []; this.rcSquares = []; this.setMark('rc', null); this.renderArrows(); } }
+  destroy() { window.removeEventListener('pointerup', this._rcup); window.removeEventListener('pointermove', this._mv); window.removeEventListener('pointerup', this._up); }
 
   pos(sq) { const [f, r] = sqXY(sq); return this.flipped ? [7 - f, r] : [f, 7 - r]; }
 
@@ -85,6 +98,7 @@ export class Board {
 
   // fen: only the placement field is used
   setFen(fen, animate = true) {
+    this.clearUser();
     const rows = fen.split(' ')[0].split('/');
     const target = {};
     rows.forEach((row, i) => {
@@ -175,7 +189,7 @@ export class Board {
   renderArrows() {
     const defs = new Map();
     let body = '';
-    for (const a of this.arrowsData) {
+    for (const a of [...this.arrowsData, ...this.userArrows]) {
       const [x1, y1] = this.pos(a.from), [x2, y2] = this.pos(a.to);
       const c = a.color || '#d97757';
       const id = 'ah' + c.replace(/[^a-z0-9]/gi, '');
