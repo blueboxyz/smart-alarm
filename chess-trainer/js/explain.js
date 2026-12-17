@@ -184,8 +184,98 @@ export const THEME_HINT = {
   promotion: 'A pawn is close to promoting. Can you help it through?',
   endgame: 'Endgame: activate your king and think about which pawn matters.',
   opening: 'Look for a tactic that punishes an opening slip.',
+  pin: 'A piece is pinned: it cannot move without exposing something more valuable. Attack it.',
+  skewer: 'A valuable piece is lined up in front of another. Attack along that line.',
+  discoveredAttack: 'Move one piece to unleash the attack of the piece behind it.',
+  deflection: 'A defender is overloaded. Can you lure it away?',
+  attraction: 'Can you drag a piece (often the king) onto a bad square?',
+  defensiveMove: 'You are under threat. Find the move that holds everything together.',
+  kingsideAttack: 'Their king is exposed. Bring pieces to the attack with checks.',
+  quietMove: 'The key move is not a check or capture. Look for the quiet killer.',
+  trappedPiece: 'An enemy piece has no safe squares. Can you win it?',
+  smotheredMate: 'A knight check with the king boxed in by its own pieces.',
+  doubleCheck: 'Two pieces give check at once: the king must move.',
+  advancedPawn: 'A pawn is close to promotion. Push it with tempo.',
+  pawnEndgame: 'King and pawns: opposition and key squares decide.',
+  rookEndgame: 'Rook endgame: activity and cutting off the king matter most.',
 };
 export function hintFor(themes = []) {
-  for (const t of ['mateIn1', 'mateIn2', 'mateIn3', 'backRank', 'mate', 'fork', 'hangingPiece', 'sacrifice', 'defense', 'promotion', 'capture', 'winMaterial', 'check', 'endgame', 'opening']) if (themes.includes(t)) return THEME_HINT[t];
+  for (const t of ['mateIn1', 'smotheredMate', 'doubleCheck', 'pin', 'skewer', 'discoveredAttack', 'deflection', 'attraction', 'trappedPiece', 'quietMove', 'kingsideAttack', 'defensiveMove', 'pawnEndgame', 'rookEndgame', 'advancedPawn', 'mateIn2', 'mateIn3', 'backRank', 'mate', 'fork', 'hangingPiece', 'sacrifice', 'defense', 'promotion', 'capture', 'winMaterial', 'check', 'endgame', 'opening']) if (themes.includes(t)) return THEME_HINT[t];
   return 'Look at checks, captures and threats, in that order.';
+}
+
+// ───────────────────────── line comparison: "why is X better than Y?" ─────────────────────────
+// Plays the engine's best line and the line that follows your move to the same depth, then compares concrete features
+// of the two resulting positions (material, loose pieces, king cover, development, activity, structure).
+const HOME = { w: { n: ['b1', 'g1'], b: ['c1', 'f1'] }, b: { n: ['b8', 'g8'], b: ['c8', 'f8'] } };
+const pts = n => `${n} point${n === 1 ? '' : 's'}`;
+function matOf(g, c) { let t = 0; for (const p of piecesOf(g, c)) t += p.type === 'k' ? 0 : VAL[p.type]; return t; }
+function looseOf(g, c) {
+  const them = other(c);
+  return piecesOf(g, c).filter(p => p.type !== 'k' && p.type !== 'p' && g.isAttacked(p.square, them) &&
+    (!g.isAttacked(p.square, c) || Math.min(...g.attackers(p.square, them).map(a => VAL[g.get(a).type])) < VAL[p.type]));
+}
+function shieldOf(g, c) {
+  const k = piecesOf(g, c).find(p => p.type === 'k'); if (!k) return 0;
+  const f = fileOf(k.square), r = rankOf(k.square), dir = c === 'w' ? 1 : -1;
+  let n = 0;
+  for (let df = -1; df <= 1; df++) for (let dr = 1; dr <= 2; dr++) { const s = sq(f + df, r + dr * dir); const p = s && g.get(s); if (p && p.type === 'p' && p.color === c) n++; }
+  return n;
+}
+function devOf(g, c) {
+  let n = 0;
+  for (const p of piecesOf(g, c)) if ((p.type === 'n' && !HOME[c].n.includes(p.square)) || (p.type === 'b' && !HOME[c].b.includes(p.square))) n++;
+  return n;
+}
+function mobOf(g, c) {
+  try { const f = g.fen().split(' '); f[1] = c; f[3] = '-'; return new Chess(f.join(' ')).moves().length; } catch { return null; }
+}
+function structOf(g, c) {
+  const pawns = piecesOf(g, c).filter(p => p.type === 'p'); const files = {};
+  for (const p of pawns) files[fileOf(p.square)] = (files[fileOf(p.square)] || 0) + 1;
+  let doubled = 0, isolated = 0;
+  for (const [f, n] of Object.entries(files)) { if (n > 1) doubled += n - 1; if (!files[+f - 1] && !files[+f + 1]) isolated += n; }
+  return { doubled, isolated };
+}
+const pairOf = (g, c) => piecesOf(g, c).filter(p => p.type === 'b').length >= 2;
+function feat(g, c) { return { mat: matOf(g, c) - matOf(g, other(c)), loose: looseOf(g, c), looseOpp: looseOf(g, other(c)), shield: shieldOf(g, c), shieldOpp: shieldOf(g, other(c)), dev: devOf(g, c), mob: mobOf(g, c), mobOpp: mobOf(g, other(c)), st: structOf(g, c), stOpp: structOf(g, other(c)), pair: pairOf(g, c), pairOpp: pairOf(g, other(c)), check: g.inCheck() }; }
+
+function playLine(fen, pv, maxPly) {
+  const g = new Chess(fen), sans = [];
+  for (const u of pv.slice(0, maxPly)) { try { sans.push(g.move(uciObj(u)).san); } catch { break; } }
+  return { g, sans };
+}
+export function lineText(fen, sans) {
+  const parts = fen.split(' '); let n = +parts[5] || 1, white = parts[1] === 'w', out = [];
+  sans.forEach((s, i) => { if (white) out.push(`${n}.${s}`); else out.push(i === 0 ? `${n}…${s}` : s); if (!white) n++; white = !white; });
+  return out.join(' ');
+}
+
+/** bestPv / playedPv: UCI arrays starting with the move in question. Returns { bestText, playedText, points: [strings] }. */
+export function compareLines(fen, bestPv, playedPv) {
+  const me = fen.split(' ')[1];
+  let n = Math.min(bestPv.length, playedPv.length, 5);
+  if (n >= 2 && n % 2) n--;
+  const A = playLine(fen, bestPv, n), B = playLine(fen, playedPv, n);
+  const bestText = lineText(fen, playLine(fen, bestPv, 5).sans), playedText = lineText(fen, playLine(fen, playedPv, 5).sans);
+  const fa = feat(A.g, me), fb = feat(B.g, me);
+  const out = [];
+  const add = (t, w) => out.push({ t, w });
+  const mf = m => m === 0 ? 'material is level' : m > 0 ? `you are ${pts(m)} up` : `you are ${pts(-m)} down`;
+  if (fa.mat - fb.mat >= 1) add(`Counting the captures along these lines, ${mf(fa.mat)} in the best line, but only ${fb.mat === 0 ? 'level' : fb.mat > 0 ? pts(fb.mat) + ' up' : pts(-fb.mat) + ' down'} after your move.`, 90 + (fa.mat - fb.mat));
+  const newLoose = fb.loose.filter(p => !fa.loose.some(q => q.square === p.square));
+  if (newLoose.length && fa.mat - fb.mat < 3) add(`After your move your ${NAME[newLoose[0].type]} on ${newLoose[0].square} ends up attacked without enough protection.`, 70);
+  const oppLoose = fa.looseOpp.filter(p => !fb.looseOpp.some(q => q.square === p.square));
+  if (oppLoose.length) add(`The best line leaves their ${NAME[oppLoose[0].type]} on ${oppLoose[0].square} in trouble.`, 62);
+  if (fa.shield - fb.shield >= 2) add('Your king stays safer in the best line: more pawns stay in front of it.', 55);
+  if (fb.shieldOpp - fa.shieldOpp >= 2) add('The best line exposes the enemy king by removing the pawns around it.', 52);
+  if (fa.dev - fb.dev >= 1) add('The best line brings more of your pieces into the game.', 38);
+  if (fa.mob != null && fb.mob != null && fa.mob - fb.mob >= 6) add(`Your pieces have more room in the best line (${fa.mob} possible moves vs ${fb.mob}).`, 34);
+  if (fa.mob != null && fb.mob != null && fa.mobOpp != null && fb.mobOpp - fa.mobOpp >= 7) add('The best line cramps your opponent: they have far fewer useful moves.', 33);
+  if (fb.st.doubled > fa.st.doubled) add('Your move leads to doubled pawns, a long-term weakness.', 30);
+  if (fb.st.isolated > fa.st.isolated) add('Your move leaves an isolated pawn that is hard to defend.', 28);
+  if (fa.pair && !fb.pair) add('The best line keeps your bishop pair, which is a lasting advantage.', 26);
+  if (fa.pairOpp === false && fb.pairOpp) add('The best line takes away their bishop pair.', 24);
+  out.sort((x, y) => y.w - x.w);
+  return { bestText, playedText, points: out.slice(0, 3).map(o => o.t) };
 }

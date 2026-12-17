@@ -19,6 +19,9 @@ const THEME_LABEL = {
   all: 'All themes', fork: 'Forks', hangingPiece: 'Hanging pieces', capture: 'Captures', winMaterial: 'Win material', sacrifice: 'Sacrifices',
   mate: 'Checkmate', backRank: 'Back-rank mates', mateIn1: 'Mate in 1', mateIn2: 'Mate in 2', mateIn3: 'Mate in 3', defense: 'Defense',
   check: 'Checks', opening: 'Opening tactics', endgame: 'Endgame', middlegame: 'Middlegame', promotion: 'Promotion',
+  pin: 'Pins', skewer: 'Skewers', discoveredAttack: 'Discovered attacks', deflection: 'Deflection', attraction: 'Attraction', defensiveMove: 'Defensive moves',
+  kingsideAttack: 'Kingside attack', quietMove: 'Quiet moves', trappedPiece: 'Trapped pieces', advancedPawn: 'Advanced pawns', pawnEndgame: 'Pawn endgames', rookEndgame: 'Rook endgames',
+  smotheredMate: 'Smothered mate', doubleCheck: 'Double check', clearance: 'Clearance', exposedKing: 'Exposed king', interference: 'Interference', zugzwang: 'Zugzwang',
 };
 
 /** Add your own flawed moves from an analyzed game as spaced-repetition puzzles. */

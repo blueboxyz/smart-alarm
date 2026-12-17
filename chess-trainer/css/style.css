@@ -260,3 +260,4 @@ nav a.on { box-shadow: inset 0 -2px 0 var(--accent); } .gear { background: none;
 .op-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); } .op-row:last-child { border: 0; }
 .op-sc { font-weight: 800; font-size: 18px; } .op-sc.up { color: var(--ok); } .op-sc.down { color: #ff8d86; }
 .onb { max-width: 420px; display: flex; flex-direction: column; gap: 10px; } .onb .opt { width: 100%; }
+.why.lines { background: transparent; border: 1px dashed var(--line); font-size: 13px; } .why.lines div { margin: 3px 0; } .mono { font-family: ui-monospace, Menlo, monospace; color: #ffd2bd; }

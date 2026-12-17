@@ -87,7 +87,7 @@ export const SKILLS = [
   { key: 'hang', label: 'Free material', themes: ['hangingPiece', 'capture', 'winMaterial', 'advantage', 'trappedPiece'], practice: 'hangingPiece' },
   { key: 'combo', label: 'Combinations', themes: ['sacrifice', 'discoveredAttack', 'deflection', 'attraction', 'quietMove', 'doubleCheck'], practice: 'sacrifice' },
   { key: 'end', label: 'Endgames', themes: ['endgame', 'pawnEndgame', 'rookEndgame', 'promotion'], practice: 'endgame' },
-  { key: 'def', label: 'Defense', themes: ['defense', 'defensiveMove'], practice: 'defense' },
+  { key: 'def', label: 'Defense', themes: ['defense', 'defensiveMove'], practice: 'defensiveMove' },
 ];
 const LV = [0, 4, 12, 25, 45, 75, 120];
 export function skillStats() {

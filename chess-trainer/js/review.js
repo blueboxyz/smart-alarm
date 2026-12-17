@@ -2,6 +2,7 @@
 import { Chess } from '../vendor/chess.js';
 import { getAnalysisEngine, winPct } from './engine.js';
 import { bookEntry } from './openings.js';
+import { compareLines } from './explain.js';
 import { analyzeGame, replay, CLASSES, isFlawed, fmtEval, criticalMoments, perfRating } from './analysis.js';
 import { interactiveBoard, $, h, esc, ready, toast, copyText, gamePGN } from './ui-util.js';
 import { mascot, avatar } from './mascot.js';
@@ -152,8 +153,16 @@ export async function mountReview(root, id) {
           const r = explainSan(fens[i + 1], m.replySan);
           if (r.top >= 40 && r.reasons[0]) html += `<div class="why bad"><b>What goes wrong:</b> ${esc(m.replySan)} is now strong. ${esc(r.reasons[0])}</div>`;
         }
-        if (ex.reasons.length && !ex.generic) html += `<div class="why bad"><b>Why ${esc(m.bestSan)} is better:</b> ${ex.reasons.map(esc).join(' ')}</div>`;
-        else html += `<div class="why bad"><b>Why ${esc(m.bestSan)} is better:</b> it keeps a better position (${evalTxt(m.cpBest)} instead of ${evalTxt(m.cpAfter)}). The difference is positional: piece activity, king safety or pawn structure. Try the idea, then compare the two positions.</div>`;
+        let cmp = null;
+        try {
+          const bp = A.positions?.[i]?.lines?.[0]?.pv, np = A.positions?.[i + 1]?.lines?.[0]?.pv;
+          if (bp?.length) cmp = compareLines(fens[i], bp, [ucis[i], ...(np || [])]);
+        } catch (e) { cmp = null; }
+        const specific = ex.reasons.length && !ex.generic;
+        if (specific) html += `<div class="why bad"><b>Why ${esc(m.bestSan)} is better:</b> ${ex.reasons.map(esc).join(' ')}</div>`;
+        if (cmp && cmp.points.length) html += `<div class="why bad"><b>${specific ? 'Also' : 'Why ' + esc(m.bestSan) + ' is better'}:</b> ${cmp.points.map(esc).join(' ')}</div>`;
+        else if (!specific) html += `<div class="why bad"><b>Why ${esc(m.bestSan)} is better:</b> it keeps a better position (${evalTxt(m.cpBest)} instead of ${evalTxt(m.cpAfter)}). The difference is subtle: piece activity, king safety or pawn structure. Try the idea on the board and compare.</div>`;
+        if (cmp) html += `<div class="why lines"><div><b>Best line</b> <span class="mono">${esc(cmp.bestText)}</span></div>${flawed ? `<div><b>After your move</b> <span class="mono">${esc(cmp.playedText)}</span></div>` : ''}</div>`;
         return html;
       }
       const ex = explainMove(fens[i], ucis[i], { mate: mateLen(m) });
