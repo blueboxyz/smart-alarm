@@ -185,8 +185,9 @@ export function makeRatedOpponent(rating, gamesPlayed) {
   let tier = 'even';
   const r = Math.random();
   if (gamesPlayed === 0) { delta = Math.round(gauss() * 50); }
-  else if (r < 0.10) { delta = 100 + Math.round(Math.random() * 200); tier = 'giant'; }
-  else if (r < 0.25) { delta = -(80 + Math.round(Math.random() * 170)); tier = 'weaker'; }
+  else if (gamesPlayed < 5) { delta = Math.round(gauss() * 40); }
+  else if (r < 0.08) { delta = 100 + Math.round(Math.random() * 180); tier = 'giant'; }
+  else if (r < 0.23) { delta = -(80 + Math.round(Math.random() * 170)); tier = 'weaker'; }
   const elo = Math.max(400, Math.min(2900, Math.round((rating + delta) / 10) * 10));
   const arch = ARCHS[Math.floor(Math.random() * ARCHS.length)];
   const base = NAMES[Math.floor(Math.random() * NAMES.length)];
@@ -201,20 +202,20 @@ export function pickLine(bot, ev) {
 }
 
 // ---- strength model
-// A bot's listed Elo is shifted by a user-adjustable calibration (default -300) so "1000" plays like a real beginner/improver.
-export const DEFAULT_CALIB = -300;
+// Below ~2200 a bot is a shallow search with noise PLUS "careless" moves: with some probability per move it plays a
+// plausible-looking but inferior move (the kind that hangs a piece), like a real club player. Above that it uses Stockfish's
+// UCI_Elo limiter. `calib` shifts every bot's strength (slider in settings).
+export const DEFAULT_CALIB = -100;
 export const effElo = bot => bot.special ? 3200 : Math.max(300, bot.elo + (load().settings.calib ?? DEFAULT_CALIB));
-// Weak play = shallow search + noise + occasional slip, so mistakes look human (missed 2-3 move tactics, loose pieces).
+export const carelessP = e => Math.max(0, Math.min(0.45, 0.45 * Math.exp(-(e - 300) / 520)));
 function sampleParams(e) {
-  const depth = e < 600 ? 1 : e < 1100 ? 2 : e < 1500 ? 3 : 4;
-  const temp = e < 600 ? 300 : e < 1100 ? 170 - (e - 600) * 0.1 : e < 1500 ? 100 - (e - 1100) * 0.125 : 45;
-  const slip = Math.max(0, (1500 - e) / 1500 * 0.3);
-  return { depth, temp, slip };
+  const depth = e < 700 ? 1 : e < 1000 ? 2 : e < 1250 ? 3 : e < 1500 ? 4 : e < 1750 ? 5 : e < 1950 ? 6 : e < 2100 ? 7 : Math.min(16, 8 + Math.round((e - 2100) / 110));
+  const temp = e < 600 ? 300 : e < 1100 ? 170 - (e - 600) * 0.1 : e < 1500 ? 100 - (e - 1100) * 0.125 : Math.max(18, 45 - (e - 1500) * 0.045);
+  return { depth, temp, careless: carelessP(e) };
 }
 export function botSearchParams(bot) {
   if (bot.special) return { mode: 'full', movetime: 1100 };
   const e = effElo(bot);
-  if (e >= 1700) return { mode: 'elo', elo: Math.min(3190, e), movetime: e < 2000 ? 250 : e < 2400 ? 500 : 800 };
   return { mode: 'sample', e };
 }
 
@@ -222,23 +223,26 @@ export async function chooseBotMove(engine, fen, bot) {
   const p = botSearchParams(bot);
   if (p.mode === 'full') { const r = await engine.go(fen, { movetime: p.movetime }); return { move: r.best, cp: toCp(r.lines[0].score) }; }
   if (p.mode === 'elo') { const r = await engine.go(fen, { movetime: p.movetime, elo: p.elo }); return { move: r.best, cp: r.lines[0] ? toCp(r.lines[0].score) : 0 }; }
-  const { depth, temp, slip } = sampleParams(p.e);
-  const r = await engine.go(fen, { depth, multipv: 4, keep: true });
+  const { depth, temp, careless } = sampleParams(p.e);
+  const r = await engine.go(fen, { depth, multipv: p.e < 1500 ? 8 : 4, keep: true });
   const lines = r.lines.filter(l => l.pv && l.pv[0]);
   if (!lines.length) return { move: r.best, cp: 0 };
   const best = toCp(lines[0].score);
-  if (lines.length > 1 && Math.random() < slip) {                 // an ordinary human slip: a non-best move among the top few
-    const l = lines[1 + Math.floor(Math.random() * (lines.length - 1))];
+  const fullmove = +fen.split(' ')[5] || 1;
+  // careless move: skip the two best candidates (not during the first few opening moves)
+  if (lines.length > 2 && fullmove > 3 && Math.random() < careless) {
+    const l = lines[2 + Math.floor(Math.random() * (lines.length - 2))];
     return { move: l.pv[0], cp: toCp(l.score), bestCp: best };
   }
-  const w = lines.map(l => {
+  const top = lines.slice(0, 4);
+  const w = top.map(l => {
     let cp = toCp(l.score) - best;
     if (bot.arch === 'aggro' || bot.arch === 'streamer') cp += /x|\+/.test(l.pv[0]) ? 15 : 0;
     return Math.exp(Math.max(-3000, cp) / temp);
   });
   let x = Math.random() * w.reduce((a, b) => a + b, 0), i = 0;
   for (; i < w.length - 1; i++) { x -= w[i]; if (x <= 0) break; }
-  return { move: lines[i].pv[0], cp: toCp(lines[i].score), bestCp: best };
+  return { move: top[i].pv[0], cp: toCp(top[i].score), bestCp: best };
 }
 
 export function opponentSummary(bot) { return `${bot.name}${bot.rated ? '' : ' · ' + bot.elo}`; }

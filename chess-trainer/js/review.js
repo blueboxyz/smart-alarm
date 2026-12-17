@@ -1,6 +1,7 @@
 // Game review (analysis page): eval graph, classified moves, coach explanations, retry mistakes.
 import { Chess } from '../vendor/chess.js';
 import { getAnalysisEngine, winPct } from './engine.js';
+import { bookEntry } from './openings.js';
 import { analyzeGame, replay, CLASSES, isFlawed, fmtEval, criticalMoments, perfRating } from './analysis.js';
 import { interactiveBoard, $, h, esc, ready, toast, copyText, gamePGN } from './ui-util.js';
 import { mascot, avatar } from './mascot.js';
@@ -117,7 +118,9 @@ export async function mountReview(root, id) {
     btns.innerHTML = '';
     if (!last) {
       face.innerHTML = mascot('happy', 64);
-      msg.innerHTML = `${A.opening ? `Opening: <b>${esc(A.opening)}</b>. ` : ''}Use ◀ ▶ or the arrow keys to step through. Your accuracy: <b>${A.acc[me]}</b>.`;
+      const ex = A.exit;
+      const bookLine = A.bookPlies ? `You and your opponent followed opening theory for <b>${Math.ceil(A.bookPlies / 2)}</b> move${A.bookPlies > 2 ? 's' : ''}${ex ? `; the book ended at move ${Math.floor(ex.ply / 2) + 1}${ex.ply % 2 ? '…' : ''} (${esc(sans[ex.ply])}${ex.alts?.length ? ', theory continues with ' + esc(ex.alts.filter(a => a !== sans[ex.ply]).slice(0, 3).join(', ')) : ''})` : ''}. ` : '';
+      msg.innerHTML = `${A.opening ? `Opening: <b>${esc(A.opening)}</b>${A.eco ? ' (' + esc(A.eco) + ')' : ''}. ` : ''}${bookLine}Use ◀ ▶ or the arrow keys to step through. Your accuracy: <b>${A.acc[me]}</b>.`;
     } else {
       const mine = last.mover === me;
       const mood = last.cls === 'brilliant' ? 'cool' : isFlawed(last.cls) ? (last.cls === 'blunder' ? 'shock' : 'think') : 'happy';
@@ -136,7 +139,11 @@ export async function mountReview(root, id) {
   function mateLen(m) { return m.cpBest >= MATE_CP - 30 ? MATE_CP - m.cpBest : 0; }
   function whyHTML(i, m, forceBest = false) {
     try {
-      if (m.cls === 'book' || m.cls === 'forced') return '';
+      if (m.cls === 'book') {
+        const be = bookEntry(fens[i]); const alts = (be?.next || []).filter(a => a !== sans[i]).slice(0, 4);
+        return alts.length ? `<div class="why"><b>Other book moves here:</b> ${alts.map(esc).join(', ')}. Opening theory has several good options. Pick one setup and learn its ideas.</div>` : '';
+      }
+      if (m.cls === 'forced') return '';
       const flawed = isFlawed(m.cls);
       if (flawed || forceBest) {
         const ex = explainMove(fens[i], m.best, { mate: mateLen(m) });

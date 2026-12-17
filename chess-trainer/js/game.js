@@ -6,7 +6,8 @@ import { interactiveBoard, $, h, esc, ready, modal, fmtTime, toast, confetti, co
 import { mascot, avatar } from './mascot.js';
 import { sfx, moveSound } from './sound.js';
 import { load, save } from './store.js';
-import { applyResult, isProvisional, titleFor } from './rating.js';
+import { bookEntry } from './openings.js';
+import { rateGame, isProvisional, titleFor } from './rating.js';
 import { CLASSES, isFlawed } from './analysis.js';
 import { explainMove } from './explain.js';
 
@@ -182,6 +183,14 @@ export async function mountGame(root, setup) {
   async function coachComment(fenBefore, uci, m, fenAfter) {
     const box = $('#cmsg', root); if (!box) return;
     const ticket = pendingCoach = Symbol();
+    const bb = bookEntry(fenBefore), be = bookEntry(fenAfter);
+    if (bb && be) {
+      ctl.board.setBadges({ [m.to]: { text: '📖', color: '#a88b6a', title: 'Book' } });
+      $('#coachbox .coach-face', root).innerHTML = mascot('happy', 44);
+      box.innerHTML = `<b>${esc(m.san)}</b> is a book move${be.name ? ': ' + esc(be.name) : ''}.`;
+      return;
+    }
+    const offNote = bb && !be ? ` <span class="muted">You're out of the opening book${bb.name ? ' (' + esc(bb.name) + ')' : ''}${bb.next.length ? '. Theory continues with ' + esc(bb.next.slice(0, 3).join(', ')) : ''}.</span>` : '';
     try {
       const a = await coachEng.go(fenBefore, { depth: 10, multipv: 2, keep: true });
       if (ticket !== pendingCoach) return;
@@ -205,7 +214,7 @@ export async function mountGame(root, setup) {
       else if (cls === 'excellent' || cls === 'good') text = `<b>${esc(m.san)}</b> is ${cls === 'good' ? 'fine' : 'excellent'}.`;
       else text = `<b>${esc(m.san)}</b> is ${cls === 'blunder' ? 'a blunder' : cls === 'mistake' ? 'a mistake' : 'an inaccuracy'}. <b>${esc(bestSan)}</b> was better.${bestWhy}` + (takebackAllowed && !over && cls !== 'inaccuracy' ? ' <a href="#" id="tb">Take it back?</a>' : '');
       $('#coachbox .coach-face', root).innerHTML = mascot(face, 44);
-      box.innerHTML = text;
+      box.innerHTML = text + offNote;
       const tb = $('#tb', root); if (tb) tb.onclick = e => { e.preventDefault(); takeBack(); };
     } catch (e) { console.warn('coach', e); }
   }
@@ -257,12 +266,10 @@ export async function mountGame(root, setup) {
     };
     let ratingInfo = null;
     if (rated) {
-      const before = st.rating, prov = isProvisional(st.ratedGames);
-      const r = applyResult(st.rating, st.ratedGames, bot.elo, score);
-      st.rating = r.rating; st.ratedGames++; st.peak = Math.max(st.peak, st.rating);
-      st.ratingHistory.push({ t: Date.now(), rating: st.rating, opp: bot.elo, result: score, delta: r.delta });
-      rec.ratingBefore = before; rec.ratingAfter = st.rating; rec.delta = r.delta;
-      ratingInfo = { before, after: st.rating, delta: r.delta, prov, provAfter: isProvisional(st.ratedGames) };
+      const prov = isProvisional(st.ratedGames);
+      const r = rateGame(st, bot.elo, score);
+      rec.ratingBefore = r.before; rec.ratingAfter = r.after; rec.delta = r.delta;
+      ratingInfo = { before: r.before, after: r.after, delta: r.delta, sd: r.sd, prov, provAfter: isProvisional(st.ratedGames) };
     }
     st.games.push(rec);
     if (st.games.length > 60) st.games.splice(0, st.games.length - 60);
@@ -318,10 +325,8 @@ export async function mountGame(root, setup) {
     clearInterval(timer); window.onbeforeunload = null; eng.stop(); ctl.board.destroy();
     if (!over && rated && game.history().length >= 2) { // leaving a rated game counts as a resignation
       over = true;
-      const score = 0; const r = applyResult(st.rating, st.ratedGames, bot.elo, score);
-      st.rating = r.rating; st.ratedGames++;
-      st.ratingHistory.push({ t: Date.now(), rating: st.rating, opp: bot.elo, result: 0, delta: r.delta });
-      st.games.push({ id: 'g' + Date.now(), date: Date.now(), startFen: new Chess().fen(), moves: game.history({ verbose: true }).map(m => ({ san: m.san, uci: m.from + m.to + (m.promotion || '') })), color: userColor === 'w' ? 'white' : 'black', result: userColor === 'w' ? '0-1' : '1-0', reason: 'abandoned', rated: true, tc: tc ? `${tc.base / 60}+${tc.inc}` : 'untimed', opponent: { name: bot.name, elo: bot.elo, arch: bot.arch, hue: bot.hue }, score: 0, delta: r.delta, ratingBefore: st.rating - r.delta, ratingAfter: st.rating });
+      const score = 0; const r = rateGame(st, bot.elo, score);
+      st.games.push({ id: 'g' + Date.now(), date: Date.now(), startFen: new Chess().fen(), moves: game.history({ verbose: true }).map(m => ({ san: m.san, uci: m.from + m.to + (m.promotion || '') })), color: userColor === 'w' ? 'white' : 'black', result: userColor === 'w' ? '0-1' : '1-0', reason: 'abandoned', rated: true, tc: tc ? `${tc.base / 60}+${tc.inc}` : 'untimed', opponent: { name: bot.name, elo: bot.elo, arch: bot.arch, hue: bot.hue }, score: 0, delta: r.delta, ratingBefore: r.before, ratingAfter: r.after });
       save();
     }
   };

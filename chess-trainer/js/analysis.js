@@ -1,7 +1,7 @@
 // Full-game analysis in the style of chess.com / lichess: per-move win-chance loss, classification, accuracy, themes.
 import { Chess } from '../vendor/chess.js';
 import { toCp, winPct, MATE_CP } from './engine.js';
-import { matchOpening } from './openings.js';
+import { matchOpening, loadBook } from './openings.js';
 
 const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 const NAME = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
@@ -55,6 +55,7 @@ function normLine(l) {
 }
 
 export async function analyzeGame(engine, game, { depth = 12, onProgress, shouldCancel } = {}) {
+  await loadBook();
   const { fens, sans, ucis } = replay(game);
   const n = ucis.length;
   const positions = [];
@@ -109,7 +110,7 @@ export function buildAnalysis(game, positions, depth) {
     const afterMove = (() => { const t = new Chess(fens[i + 1]); return mat(t, mover) - mat(t, opp); })();
 
     let cls;
-    if (i < book.bookPlies) cls = 'book';
+    if (i < book.bookPlies && loss < 8) cls = 'book';
     else if (legalCount === 1) cls = 'forced';
     else if (loss >= 20) cls = 'blunder';
     else if (loss >= 10) cls = 'mistake';
@@ -137,6 +138,7 @@ export function buildAnalysis(game, positions, depth) {
     }
     if ((cls === 'mistake' || cls === 'blunder' || cls === 'inaccuracy') && prev && BAD.has(prev.cls) && prev.loss >= 10 && cpBest >= 150 && loss >= 8) cls = 'miss';
 
+    const offBook = book.exit && book.exit.ply === i ? { alts: book.exit.alts, name: book.exit.name } : null;
     const phase = i < 20 ? 'opening' : nonPawn(g) <= 14 ? 'endgame' : 'middlegame';
     const bestSan = sanOf(fens[i], best.u);
     const bestMove = (() => { try { return new Chess(fens[i]).move(uciObj(best.u)); } catch { return {}; } })();
@@ -169,7 +171,11 @@ export function buildAnalysis(game, positions, depth) {
       case 'miss': text = `A missed chance. ${why}`; break;
       default: text = `${sans[i]} ${cls === 'blunder' ? 'is a blunder' : cls === 'mistake' ? 'is a mistake' : 'is an inaccuracy'} (-${lossTxt}). ${why}`;
     }
-    moves.push({ cls, loss: +loss.toFixed(1), best: best.u, bestSan, cpBest, cpAfter, wBest: +wBest.toFixed(1), wAfter: +wAfter.toFixed(1), mover, phase, tags, text, replySan, book: cls === 'book' ? (book.names[i] || '') : '', second: second ? { u: second.u, c: second.c, w: +wSecond.toFixed(1) } : null });
+    if (offBook) {
+      const alts = offBook.alts.filter(a => a !== sans[i]);
+      text += alts.length ? ` You left the opening book here${offBook.name ? ' (' + offBook.name + ')' : ''}. Theory continues with ${alts.slice(0, 3).join(', ')}.` : ` You left the opening book here${offBook.name ? ' (' + offBook.name + ')' : ''}; theory runs out at this point.`;
+    }
+    moves.push({ offBook, cls, loss: +loss.toFixed(1), best: best.u, bestSan, cpBest, cpAfter, wBest: +wBest.toFixed(1), wAfter: +wAfter.toFixed(1), mover, phase, tags, text, replySan, book: cls === 'book' ? (book.names[i] || '') : '', second: second ? { u: second.u, c: second.c, w: +wSecond.toFixed(1) } : null });
   }
   // accuracy and counts per side
   const acc = {}, counts = { w: {}, b: {} }, perf = {};
@@ -181,7 +187,7 @@ export function buildAnalysis(game, positions, depth) {
     for (const k of Object.keys(CLASSES)) counts[side][k] = mine.filter(m => m.cls === k).length;
   }
   return {
-    v: 1, depth, positions, moves, acc, perf, counts, evalsWhite, opening: book.opening || null,
+    v: 1, depth, positions, moves, acc, perf, counts, evalsWhite, opening: book.opening || null, eco: book.eco || null, bookPlies: book.bookPlies, exit: book.exit || null,
     summary: summarize(moves),
   };
 }

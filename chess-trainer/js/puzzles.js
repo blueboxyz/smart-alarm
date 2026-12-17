@@ -114,6 +114,15 @@ export class Runner {
   destroy() { this.ctl.board.destroy(); }
 }
 
+/** "Why it works" explanation block for a puzzle (HTML). */
+export const whyBlock = p => {
+  try {
+    const steps = explainLine(p.fen, p.moves, p.themes || []);
+    if (!steps.length) return '';
+    return `<div class="why"><b>Why it works</b>${steps.map(st => `<div class="why-step"><b>${esc(st.san)}</b> ${esc(st.reason)}${st.reply ? ` <span class="muted">Then ${esc(st.reply)}.</span>` : ''}</div>`).join('')}</div>`;
+  } catch (e) { return ''; }
+};
+
 // ---------- the Puzzles page ----------
 export async function mountPuzzles(root, params) {
   await ready();
@@ -167,6 +176,10 @@ export async function mountPuzzles(root, params) {
     onResult: res => {
       if (resolved) return; // only the first resolution counts
       const p = res.puzzle;
+      if (p.kind !== 'own' && p.kind !== 'mini' && p.kind !== 'lesson') {                 // per-theme skill record
+        const TT = st.puzzle.themes || (st.puzzle.themes = {});
+        for (const t of p.themes || []) { const e = TT[t] || (TT[t] = { n: 0, ok: 0 }); e.n++; if (res.kind === 'solved' && res.clean) e.ok++; }
+      }
       const isSrs = !!st.puzzle.srs[p.id];
       if (res.kind === 'fail') {
         resolved = true;
@@ -184,13 +197,6 @@ export async function mountPuzzles(root, params) {
       st.puzzle.seen[p.id] = Date.now(); save(); refresh();
     },
   });
-  const whyBlock = p => {
-    try {
-      const steps = explainLine(p.fen, p.moves, p.themes || []);
-      if (!steps.length) return '';
-      return `<div class="why"><b>Why it works</b>${steps.map((st, i) => `<div class="why-step"><b>${esc(st.san)}</b> ${esc(st.reason)}${st.reply ? ` <span class="muted">Then ${esc(st.reply)}.</span>` : ''}</div>`).join('')}</div>`;
-    } catch (e) { return ''; }
-  };
   const pickBank = () => {
     const pool = data.filter(p => (theme === 'all' || p.themes.includes(theme)) && !st.puzzle.srs[p.id]);
     const recent = p => (Date.now() - (st.puzzle.seen[p.id] || 0)) < 3 * dayMs;
