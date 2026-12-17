@@ -285,11 +285,29 @@ function maybeOnboard() {
   });
 }
 
+// ---------- auto-update: reload when the server has a newer version ----------
+let seenVersion = null;
+async function checkVersion() {
+  try {
+    const r = await fetch('version.json?_=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) return;
+    const v = (await r.json()).v;
+    if (seenVersion && v !== seenVersion) {
+      const playing = location.hash.startsWith('#/game');
+      if (playing) return;                         // never interrupt a game; check again later
+      toast('Updating Spark Chess…'); setTimeout(() => location.reload(), 900);
+    }
+    seenVersion = seenVersion || v;
+  } catch { /* offline or no version file */ }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(); });
+setInterval(checkVersion, 5 * 60 * 1000);
+
 // ---------- boot ----------
 (async function boot() {
   await ready();
   $('#logo').innerHTML = mascot('happy', 34);
   applySettings(); loadBook();
   $('#gear').onclick = openSettings;
-  route(); maybeOnboard();
+  route(); maybeOnboard(); checkVersion();
 })();
