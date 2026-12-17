@@ -123,7 +123,6 @@ export class Runner {
 export async function ideaBlock(p) {
   try {
     const first = explainMove(p.fen, p.moves[0]);
-    if (!first.generic && p.moves.length < 3) return '';
     let line = p.moves.length >= 3 ? p.moves : null;
     if (!line) { const r = await getAnalysisEngine().go(p.fen, { depth: 12, multipv: 1, keep: true }); line = r.lines[0]?.pv?.slice(0, 5) || [p.moves[0]]; }
     if (line.length < 3) return '';
